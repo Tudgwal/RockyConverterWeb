@@ -15,7 +15,7 @@
 ## 3. Configuration
 
 - [x] 3.1 Ajouter les dépendances Google et `cryptography` à `requirements.txt`, versions épinglées. Vérif : `pip install` OK dans WSL, 74 tests OK sans avertissement.
-- [ ] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent. (`settings.py` fait et testé ; `.env.example` reste à compléter.)
+- [x] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent (test `DisabledTests`).
 
 ## 4. Liaison de compte
 
