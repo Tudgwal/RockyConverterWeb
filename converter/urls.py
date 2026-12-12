@@ -15,4 +15,5 @@ urlpatterns = [
     path("google/connect/", google_link.connect, name="google_connect"),
     path("google/callback/", google_link.callback, name="google_callback"),
     path("google/disconnect/", google_link.disconnect, name="google_disconnect"),
+    path("google/export/", google_link.export, name="google_export"),
 ]

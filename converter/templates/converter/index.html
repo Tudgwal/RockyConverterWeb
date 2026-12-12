@@ -84,6 +84,49 @@
             background-color: #f1f3f4;
         }
 
+        .drive-export {
+            margin-top: 6px;
+        }
+
+        .btn-drive {
+            display: inline-block;
+            background-color: #1a73e8;
+            color: #fff;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .drive-year {
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            padding: 6px 8px;
+            margin: 4px 0;
+            font-size: 13px;
+        }
+
+        .drive-year label {
+            display: block;
+        }
+
+        .drive-url {
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 4px;
+        }
+
+        .drive-error {
+            display: block;
+            color: #721c24;
+        }
+
+        .drive-hint {
+            color: #666;
+        }
+
         .google-linked {
             font-size: 14px;
             color: #155724;
@@ -351,6 +394,9 @@
                             {% elif album.conversion_status == 'completed' %}
                                 <span class="btn-disabled">✅ Converti</span>
                                 <button onclick="downloadAlbum('{{ album.id }}')" class="btn-download">📥 Télécharger</button>
+                                {% if drive_export_enabled and album.session_date %}
+                                    {% include "converter/_drive_export.html" %}
+                                {% endif %}
                             {% elif album.conversion_status == 'error' %}
                                 <button onclick="convertAlbum('{{ album.id }}')" class="btn-convert">🔄 Réessayer</button>
                             {% endif %}
@@ -457,8 +503,29 @@
                 {% if album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
                     startProgressMonitoring('{{ album.id }}');
                 {% endif %}
+                {% if album.export_status == 'queued' or album.export_status == 'exporting' %}
+                    startExportMonitoring('{{ album.id }}');
+                {% endif %}
             {% endfor %}
         });
+
+        // Suivi des exports Drive : met à jour le pourcentage, recharge la page à la fin
+        function startExportMonitoring(albumId) {
+            const timer = setInterval(() => {
+                fetch(`/progress/${albumId}/`)
+                    .then(response => response.json())
+                    .then(data => {
+                        const label = document.getElementById(`export-label-${albumId}`);
+                        if (data.export_status === 'exporting' && label) {
+                            label.textContent = `☁️ Export Drive ${data.export_progress}%`;
+                        } else if (data.export_status === 'completed' || data.export_status === 'error') {
+                            clearInterval(timer);
+                            window.location.reload();
+                        }
+                    })
+                    .catch(error => console.error('Erreur lors du suivi de l\'export :', error));
+            }, 2000);
+        }
 
         function downloadAlbum(albumId) {
             // Afficher un message de préparation

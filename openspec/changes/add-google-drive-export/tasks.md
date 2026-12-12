@@ -28,12 +28,12 @@
 ## 5. Export
 
 - [x] 5.0 Date de séance à l'upload (`session_date`, migration 0015), utilisée comme nom d'album. Vérif : tests `test_session_date`, format invalide refusé.
-- [ ] 5.1 Champs d'export sur `Album`, modèle `DriveFolder` + migration. Vérif : `migrate` OK sur une copie de la base.
-- [ ] 5.2 Client Drive : dossiers `<année>/<date>` via le registre `DriveFolder` (séance recréée sur 404 ; année retirée du registre sur 404), upload résumable. Vérif : tests avec l'API Drive simulée, dont deux membres sur la même séance.
-- [ ] 5.2b Demande d'export avec année inconnue : choix « créer » ou « URL existante », extraction de l'ID depuis l'URL. Vérif : tests des formats d'URL acceptés et refusés, et de l'année déjà connue (pas de question).
-- [ ] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
-- [ ] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
-- [ ] 5.5 Bouton, progression et lien vers le sous-dossier Drive dans `index.html`. Vérif : test manuel bout en bout avec deux vrais comptes Google en dev.
+- [x] 5.1 Champs d'export sur `Album`, modèle `DriveFolder` + migration 0016. Vérif : `makemigrations --check` propre ; `migrate` sur une copie de la base de prod reste à faire au déploiement.
+- [x] 5.2 Client Drive : dossiers `<année>/<date>` via le registre `DriveFolder` (séance recréée sur 404 ; année retirée du registre sur 404), upload résumable. Vérif : tests avec l'API Drive simulée, dont deux membres sur la même séance.
+- [x] 5.2b Demande d'export avec année inconnue : choix « créer » ou « URL existante », extraction de l'ID depuis l'URL. Vérif : tests des formats d'URL acceptés et refusés, et de l'année déjà connue (pas de question).
+- [x] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
+- [x] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
+- [ ] 5.5 Bouton, question sur l'année, progression et lien vers le dossier Drive dans `index.html`. Vérif : tests de template faits ; reste le test manuel bout en bout avec deux vrais comptes Google en dev.
 
 ## 6. Documentation
 

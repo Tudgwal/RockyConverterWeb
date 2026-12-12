@@ -4,12 +4,13 @@ import logging
 import requests
 from django.contrib import messages
 from django.http import Http404, HttpResponseBadRequest
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
 from .. import google_account
-from ..models import GoogleAccount
-from .converter import approved_user_required
+from ..drive_export import drive_export_enabled, folder_id_from_url
+from ..models import Album, DriveFolder, GoogleAccount
+from .converter import albums_for, approved_user_required
 
 logger = logging.getLogger(__name__)
 
@@ -91,4 +92,49 @@ def disconnect(request):
     else:
         messages.info(request, 'Compte Google déconnecté ici. Pour retirer aussi l\'accès côté Google : '
                                'myaccount.google.com/connections.')
+    return redirect('index')
+
+
+@require_POST
+@approved_user_required
+def export(request):
+    """Met un album converti dans la file d'export Drive.
+
+    Si le dossier de l'année n'est pas encore connu, l'utilisateur doit dire s'il faut le créer
+    ou donner l'URL du dossier existant : l'application ne peut pas le voir (scope drive.file).
+    """
+    if not drive_export_enabled():
+        raise Http404("Export Google Drive non configuré")
+    album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'), owner=request.user)
+
+    if not GoogleAccount.objects.filter(user=request.user).exists():
+        messages.error(request, 'Connectez d\'abord votre compte Google.')
+        return redirect('index')
+    if album.conversion_status != 'completed' or not album.session_date:
+        messages.error(request, 'Seul un album converti, avec une date de séance, peut être exporté.')
+        return redirect('index')
+    if album.export_status in ('queued', 'exporting', 'completed'):
+        messages.info(request, f'L\'album "{album.name}" est déjà exporté ou en cours d\'export.')
+        return redirect('index')
+
+    year = album.session_year
+    create_year = False
+    if not DriveFolder.objects.filter(path=year).exists():
+        choice = request.POST.get('year_choice')
+        if choice == 'create':
+            create_year = True
+        elif choice == 'existing':
+            folder_id = folder_id_from_url(request.POST.get('year_url'))
+            if folder_id is None:
+                messages.error(request, 'Collez l\'URL d\'un dossier Google Drive '
+                                        '(https://drive.google.com/drive/folders/…).')
+                return redirect('index')
+            DriveFolder.objects.get_or_create(path=year, defaults={'drive_id': folder_id, 'created_by': request.user})
+        else:
+            messages.error(request, f'Indiquez si le dossier {year} existe déjà dans le Drive de la troupe.')
+            return redirect('index')
+
+    Album.objects.filter(id=album.id).update(
+        export_status='queued', export_progress=0, export_error='', export_create_year=create_year)
+    messages.success(request, f'Export de "{album.name}" vers Google Drive ajouté à la file.')
     return redirect('index')
