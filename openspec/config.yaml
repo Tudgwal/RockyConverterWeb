@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  Rocky Converter Web : application Django qui redimensionne des albums photo
+  en 1920x1080 (Pillow) pour la troupe TheTimeSlips.
+  Stack : Python 3.12, Django, SQLite par défaut, Gunicorn + Nginx + systemd.
+  Une seule app Django : `converter` (modèles Album, UserProfile).
+  Les comptes s'inscrivent puis un admin les approuve (UserProfile.approved).
+  Les fichiers vivent sur disque sous MEDIA_ROOT/albums/.
+  Langue de l'interface et des messages : français.
+
+rules:
+  - Tests, serveur de dev et scripts se lancent dans WSL (Ubuntu), pas sous Windows.
+  - Toute nouvelle dépendance est épinglée dans requirements.txt.
+  - Aucun secret dans le repo : configuration via .env (voir .env.example).
