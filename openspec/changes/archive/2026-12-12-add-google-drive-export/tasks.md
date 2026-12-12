@@ -11,7 +11,7 @@
 - [x] 2.1 Créer un projet Google Cloud, activer l'API Google Drive. Vérif : fait pour le spike ; l'API Google Picker peut être désactivée.
 - [x] 2.2 Configurer l'écran de consentement : type External, scopes `openid`, `email`, `drive.file`. Vérif : app de prod créée par le mainteneur le 2026-12-12.
 - [x] 2.3 Créer un client OAuth « Application Web » avec l'URI de redirection de prod (`https://rocky.tudgwal.fr/google/callback/`). Vérif : liaison et export réels en prod le 2026-12-12 ; client ID et secret jamais commités.
-- [ ] 2.4 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : un token obtenu fonctionne encore après 7 jours.
+- [x] 2.4 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : publiée par le mainteneur le 2026-12-12 ; les comptes liés pendant le mode Test doivent être reliés une fois.
 
 ## 3. Configuration
 
