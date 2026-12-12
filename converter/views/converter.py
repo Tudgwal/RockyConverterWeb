@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404, render, redirect
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.template import loader
+from django.urls import reverse
 from django.contrib import messages
 from django.db.models import Q
 from functools import wraps
@@ -63,47 +64,57 @@ def index(request):
     }
     return HttpResponse(template.render(context, request))
 
+def _create_album_from_upload(request, form):
+    """Crée l'album et écrit ses fichiers. Retourne (message de succès, None) ou (None, liste d'erreurs)."""
+    album_name = form.cleaned_data['name']
+    photos = request.FILES.getlist('photos')
+    compressed_file = form.cleaned_data.get('compressed_file')
+
+    # Le dossier dérive de l'id : créer l'album avant d'écrire les fichiers
+    album = Album.objects.create(name=album_name, owner=request.user)
+    album.old_path = album_storage_dir(album.id)
+    album.save(update_fields=['old_path'])
+
+    try:
+        file_count = save_uploaded_files(album.old_path, photos, compressed_file)
+    except Exception as e:
+        remove_album_dir(album.old_path)
+        album.delete()
+        return None, [f'Erreur lors de l\'upload: {str(e)}']
+
+    if file_count == 0:
+        remove_album_dir(album.old_path)
+        album.delete()
+        return None, ['Aucun fichier valide n\'a été uploadé.']
+
+    album.file_count = file_count
+    album.save(update_fields=['file_count'])
+    return f'Album "{album_name}" créé avec succès ! {file_count} fichier(s) uploadé(s).', None
+
 @approved_user_required
 def add(request):
-    if request.method == 'POST':
-        form = AlbumUploadForm(request.POST, request.FILES)
-        if form.is_valid():
-            try:
-                album_name = form.cleaned_data['name']
-                photos = request.FILES.getlist('photos')
-                compressed_file = form.cleaned_data.get('compressed_file')
+    if request.method != 'POST':
+        return render(request, 'converter/upload.html', {'form': AlbumUploadForm()})
 
-                # Le dossier dérive de l'id : créer l'album avant d'écrire les fichiers
-                album = Album.objects.create(name=album_name, owner=request.user)
-                album.old_path = album_storage_dir(album.id)
-                album.save(update_fields=['old_path'])
-
-                try:
-                    file_count = save_uploaded_files(album.old_path, photos, compressed_file)
-                except Exception:
-                    remove_album_dir(album.old_path)
-                    album.delete()
-                    raise
-
-                if file_count > 0:
-                    album.file_count = file_count
-                    album.save(update_fields=['file_count'])
-                    messages.success(request, f'Album "{album_name}" créé avec succès ! {file_count} fichier(s) uploadé(s).')
-                    return redirect('index')
-
-                remove_album_dir(album.old_path)
-                album.delete()
-                messages.error(request, 'Aucun fichier valide n\'a été uploadé.')
-
-            except Exception as e:
-                messages.error(request, f'Erreur lors de l\'upload: {str(e)}')
-        else:
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f'{field}: {error}')
+    form = AlbumUploadForm(request.POST, request.FILES)
+    if form.is_valid():
+        success, errors = _create_album_from_upload(request, form)
     else:
-        form = AlbumUploadForm()
+        success = None
+        errors = [error if field == '__all__' else f'{field}: {error}'
+                  for field, field_errors in form.errors.items() for error in field_errors]
 
+    if success:
+        # Le message s'affiche sur l'accueil, y compris après un upload en XHR
+        messages.success(request, success)
+        if _wants_json(request):
+            return JsonResponse({'success': True, 'redirect': reverse('index')})
+        return redirect('index')
+
+    if _wants_json(request):
+        return JsonResponse({'success': False, 'errors': errors}, status=400)
+    for error in errors:
+        messages.error(request, error)
     return render(request, 'converter/upload.html', {'form': form})
 
 @approved_user_required
@@ -112,6 +123,9 @@ def delete(request):
         return redirect('index')
 
     album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'))
+    if album.conversion_status == 'converting':
+        messages.error(request, f'L\'album "{album.name}" est en cours de conversion : attendez la fin pour le supprimer.')
+        return redirect('index')
     try:
         # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
         remove_album_dir(album.old_path)
