@@ -308,10 +308,13 @@ class ExportViewTests(DriveExportTestCase):
 
     def test_index_asks_year_only_when_unknown(self):
         self.converted_album()
-        self.assertContains(self.client.get(reverse("index")), "Le dossier <strong>2026</strong> n'est pas encore connu.")
+        response = self.client.get(reverse("index"))
+        # Année inconnue : le bouton ouvre la fenêtre de question
+        self.assertContains(response, 'data-year-unknown="2026"')
+        self.assertContains(response, 'id="year-dialog"')
         self.known_year()
         response = self.client.get(reverse("index"))
-        self.assertNotContains(response, "n'est pas encore connu")
+        self.assertNotContains(response, "data-year-unknown")
         self.assertContains(response, "Exporter vers Drive")
 
     def test_index_links_to_exported_folder(self):

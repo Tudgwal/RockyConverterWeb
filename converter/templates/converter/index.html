@@ -5,320 +5,292 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rocky Converter - Albums</title>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 20px;
-            background-color: #f5f5f5;
+        :root {
+            --bg: #f3f4f6;
+            --card: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --border: #e5e7eb;
+            --green: #16a34a;
+            --blue: #2563eb;
+            --drive: #1a73e8;
+            --red: #dc2626;
+            --orange: #d97706;
+            --radius: 10px;
         }
 
-        .header {
-            background-color: #fff;
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            padding: 16px;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.4;
+        }
+
+        .page { max-width: 1100px; margin: 0 auto; }
+
+        .card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
             padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 16px;
+        }
+
+        /* En-tête */
+        .header {
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
         }
 
-        .user-info {
-            color: #333;
-        }
-
-        .logout-btn {
-            background-color: #dc3545;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-block;
-            margin-left: 10px;
-        }
-
-        .logout-btn:hover {
-            background-color: #c82333;
-        }
-
-        .upload-btn {
-            background-color: #28a745;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            text-decoration: none;
-            display: inline-block;
-        }
-
-        .upload-btn:hover {
-            background-color: #218838;
-        }
+        .header h1 { margin: 0; font-size: 1.6rem; }
+        .header p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
 
         .header-buttons {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             gap: 8px;
         }
 
-        .inline-form {
-            display: inline;
-            margin: 0;
+        .google-linked {
+            font-size: .85rem;
+            color: var(--green);
+            overflow-wrap: anywhere;
         }
+
+        .inline-form { display: inline; margin: 0; }
+
+        /* Boutons */
+        .btn, button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 8px 14px;
+            min-height: 38px;
+            border: none;
+            border-radius: 6px;
+            font: inherit;
+            font-size: .9rem;
+            text-decoration: none;
+            cursor: pointer;
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .btn:hover, button:hover { filter: brightness(.95); }
+        button:disabled { opacity: .6; cursor: default; }
+
+        .upload-btn { background: var(--green); }
+        .logout-btn { background: var(--red); }
+        .btn-convert { background: var(--green); }
+        .btn-download { background: var(--blue); }
+        .btn-delete { background: transparent; color: var(--red); border: 1px solid var(--red); }
+        .btn-drive { background: var(--drive); }
+        .btn-light { background: #fff; color: var(--text); border: 1px solid var(--border); }
 
         .google-btn {
-            background-color: #fff;
+            background: #fff;
             color: #3c4043;
             border: 1px solid #dadce0;
+        }
+
+        .btn-disabled {
+            display: inline-flex;
+            align-items: center;
+            min-height: 38px;
             padding: 8px 14px;
-            border-radius: 4px;
-            text-decoration: none;
-            font-size: 14px;
-            cursor: pointer;
+            border-radius: 6px;
+            background: #e5e7eb;
+            color: var(--muted);
+            font-size: .9rem;
         }
 
-        .google-btn:hover {
-            background-color: #f1f3f4;
-        }
-
-        .drive-export {
-            margin-top: 6px;
-        }
-
-        .btn-drive {
-            display: inline-block;
-            background-color: #1a73e8;
-            color: #fff;
-            border: none;
-            padding: 6px 10px;
-            border-radius: 4px;
-            text-decoration: none;
-            font-size: 13px;
-            cursor: pointer;
-        }
-
-        .drive-year {
-            border: 1px solid #dadce0;
-            border-radius: 4px;
-            padding: 6px 8px;
-            margin: 4px 0;
-            font-size: 13px;
-        }
-
-        .drive-year label {
-            display: block;
-        }
-
-        .drive-url {
-            width: 100%;
-            box-sizing: border-box;
-            margin-top: 4px;
-        }
-
-        .drive-error {
-            display: block;
-            color: #721c24;
-        }
-
-        .drive-hint {
-            color: #666;
-        }
-
-        .google-linked {
-            font-size: 14px;
-            color: #155724;
-        }
-
+        /* Messages */
         .alert {
-            padding: 12px;
-            margin-bottom: 20px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            border-radius: 6px;
             border: 1px solid transparent;
-            border-radius: 4px;
         }
 
-        .alert-success {
-            color: #155724;
-            background-color: #d4edda;
-            border-color: #c3e6cb;
-        }
+        .alert-success { color: #14532d; background: #dcfce7; border-color: #bbf7d0; }
+        .alert-error { color: #7f1d1d; background: #fee2e2; border-color: #fecaca; }
+        .alert-info { color: #164e63; background: #cffafe; border-color: #a5f3fc; }
 
-        .alert-error {
-            color: #721c24;
-            background-color: #f8d7da;
-            border-color: #f5c6cb;
-        }
-
-        .alert-info {
-            color: #0c5460;
-            background-color: #d1ecf1;
-            border-color: #bee5eb;
-        }
-
-        .status-converted {
-            color: #155724;
-            font-weight: bold;
-        }
-
-        .status-pending {
-            color: #856404;
-            font-weight: bold;
-        }
-
-        .status-converting {
-            color: #fd7e14;
-            font-weight: bold;
-        }
-
-        .status-error {
-            color: #dc3545;
-            font-weight: bold;
-        }
-
-        .conversion-date {
-            display: block;
-            color: #666;
-            font-size: 12px;
-            margin-top: 2px;
-        }
-
-        .content {
-            background-color: #fff;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-
+        /* Tableau des albums */
         table {
             width: 100%;
             border-collapse: collapse;
-            margin: 20px 0;
-            font-size: 18px;
             text-align: left;
         }
 
         th, td {
-            padding: 12px;
-            border: 1px solid #ddd;
+            padding: 12px 10px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: top;
         }
 
         th {
-            background-color: #f4f4f4;
+            font-size: .8rem;
+            text-transform: uppercase;
+            letter-spacing: .03em;
+            color: var(--muted);
         }
 
-        tr:nth-child(even) {
-            background-color: #f9f9f9;
+        .album-name { font-weight: 600; }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: flex-start;
         }
 
-        tr:hover {
-            background-color: #f1f1f1;
+        /* Statuts */
+        .status-converted { color: var(--green); font-weight: 600; }
+        .status-pending { color: var(--orange); font-weight: 600; }
+        .status-converting { color: var(--orange); font-weight: 600; }
+        .status-error { color: var(--red); font-weight: 600; }
+
+        .conversion-date {
+            display: block;
+            color: var(--muted);
+            font-size: .8rem;
+            margin-top: 2px;
         }
 
-        button {
-            padding: 8px 12px;
-            margin: 0 5px;
+        /* Barre de progression de conversion */
+        .progress-container {
+            background: #e5e7eb;
+            border-radius: 999px;
+            padding: 3px;
+            width: 100%;
+            max-width: 220px;
+            margin-top: 6px;
+        }
+
+        .progress-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 20px;
+            width: 0%;
+            border-radius: 999px;
+            background: var(--blue);
+            color: #fff;
+            font-size: .75rem;
+            font-weight: 600;
+            transition: width .6s ease;
+        }
+
+        /* Export Drive */
+        .drive-export { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+        .drive-error { color: var(--red); font-size: .85rem; }
+        .drive-hint { color: var(--muted); font-size: .85rem; }
+
+        /* Fenêtre : dossier de l'année */
+        dialog {
+            width: min(92vw, 440px);
             border: none;
-            border-radius: 4px;
+            border-radius: 12px;
+            padding: 0;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+        }
+
+        dialog::backdrop { background: rgba(17, 24, 39, .55); }
+        dialog form { padding: 20px; }
+        dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
+        dialog p { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
+
+        .choice {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 8px;
             cursor: pointer;
         }
 
-        button:hover {
-            opacity: 0.9;
-        }
+        .choice:has(input:checked) { border-color: var(--drive); background: #eff6ff; }
+        .choice input { margin-top: 3px; }
 
-        .btn-convert {
-            background-color: #4CAF50;
-            color: white;
-        }
-
-        .btn-download {
-            background-color: #2196F3;
-            color: white;
-        }
-
-        .btn-delete {
-            background-color: #f44336;
-            color: white;
-        }
-
-        .btn-disabled {
-            background-color: #ccc;
-            color: #666;
-            padding: 8px 12px;
-            border-radius: 4px;
-        }
-        
-        /* Styles pour la barre de progression */
-        .progress-container {
+        .year-url {
             width: 100%;
-            background-color: #f0f0f0;
-            border-radius: 4px;
-            overflow: hidden;
-            margin: 5px 0;
-            height: 20px;
-            display: none;
-        }
-        
-        .progress-bar {
-            height: 100%;
-            background-color: #4CAF50;
-            border-radius: 4px;
-            transition: width 0.3s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 12px;
-            font-weight: bold;
-        }
-        
-        .progress-text {
-            font-size: 12px;
-            color: #666;
-            margin-top: 2px;
-            display: none;
-        }
-        
-        .status-converting {
-            color: #ff9800;
-            font-weight: bold;
-        }        /* Barre de progression pour la conversion */
-        .progress-container {
-            background-color: #f3f3f3;
-            border-radius: 25px;
-            padding: 3px;
-            box-shadow: inset 0 1px 3px rgba(0, 0, 0, .2);
-            width: 200px;
-            height: 30px;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font: inherit;
+            font-size: .9rem;
         }
 
-        .progress-bar {
+        .year-url:disabled { background: #f9fafb; }
+
+        .dialog-actions {
             display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            text-align: center;
-            background: linear-gradient(90deg, #007bff 0%, #0056b3 100%);
-            border-radius: 25px;
-            height: 24px;
-            width: 0%;
-            transition: width 0.6s ease;
-            font-size: 12px;
-            font-weight: bold;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 16px;
         }
 
-        .progress-status {
-            font-size: 12px;
-            color: #666;
-            text-align: center;
-            margin-top: 5px;
+        /* Téléphone : chaque album devient une carte */
+        @media (max-width: 720px) {
+            body { padding: 10px; }
+            .card { padding: 14px; }
+            .header h1 { font-size: 1.35rem; }
+            .header-buttons { width: 100%; }
+            .header-buttons .btn, .header-buttons .inline-form { flex: 1 1 auto; }
+            .header-buttons .inline-form button { width: 100%; }
+            .google-linked { flex-basis: 100%; }
+
+            table, tbody, tr, td { display: block; width: 100%; }
+            thead { display: none; }
+
+            tr {
+                border: 1px solid var(--border);
+                border-radius: var(--radius);
+                padding: 12px;
+                margin-bottom: 12px;
+            }
+
+            td {
+                border: none;
+                padding: 4px 0;
+                display: flex;
+                gap: 8px;
+            }
+
+            td[data-label]::before {
+                content: attr(data-label);
+                flex: 0 0 90px;
+                color: var(--muted);
+                font-size: .8rem;
+                padding-top: 2px;
+            }
+
+            td.album-name { font-size: 1.1rem; padding-bottom: 8px; }
+            td.album-name::before { display: none; }
+
+            td.actions-cell { padding-top: 10px; }
+            .actions { width: 100%; }
+            .actions > .btn, .actions > button { flex: 1 1 140px; }
+            .drive-export .btn, .drive-export button { width: 100%; }
+            .progress-container { max-width: none; }
         }
     </style>
 </head>
 <body>
-    <div class="header">
+<div class="page">
+    <div class="card header">
         <div class="user-info">
             <h1>Rocky Converter</h1>
             <p>Bienvenue, {{ user.first_name }} {{ user.last_name }} ({{ user.username }})</p>
@@ -332,15 +304,15 @@
                         <button type="submit" class="google-btn">Déconnecter Google</button>
                     </form>
                 {% else %}
-                    <a href="{% url 'google_connect' %}" class="google-btn" id="google-status">Connecter mon compte Google</a>
+                    <a href="{% url 'google_connect' %}" class="btn google-btn" id="google-status">Connecter mon compte Google</a>
                 {% endif %}
             {% endif %}
-            <a href="{% url 'upload' %}" class="upload-btn">📤 Nouvel Album</a>
-            <a href="{% url 'logout' %}" class="logout-btn">Déconnexion</a>
+            <a href="{% url 'upload' %}" class="btn upload-btn">📤 Nouvel album</a>
+            <a href="{% url 'logout' %}" class="btn logout-btn">Déconnexion</a>
         </div>
     </div>
 
-    <div class="content">
+    <div class="card content">
         {% if messages %}
             {% for message in messages %}
                 <div class="alert alert-{{ message.tags }}">{{ message }}</div>
@@ -351,9 +323,9 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Nom de l'album</th>
-                        <th>Nombre de fichiers</th>
-                        <th>Date de création</th>
+                        <th>Album</th>
+                        <th>Fichiers</th>
+                        <th>Créé le</th>
                         <th>Statut</th>
                         <th>Actions</th>
                     </tr>
@@ -361,10 +333,11 @@
                 <tbody>
                 {% for album in latest_album_list %}
                     <tr>
-                        <td>{{ album.name }}</td>
-                        <td>{{ album.file_count }} fichier{{ album.file_count|pluralize }}</td>
-                        <td>{{ album.date|date:"d/m/Y H:i" }}</td>
-                        <td>
+                        <td class="album-name">{{ album.name }}</td>
+                        <td data-label="Fichiers">{{ album.file_count }} fichier{{ album.file_count|pluralize }}</td>
+                        <td data-label="Créé le">{{ album.date|date:"d/m/Y H:i" }}</td>
+                        <td data-label="Statut">
+                            <div>
                             {% if album.conversion_status == 'completed' %}
                                 <span class="status-converted">✅ Converti</span>
                                 {% if album.conversion_date %}
@@ -385,14 +358,15 @@
                             {% else %}
                                 <span class="status-pending">⏳ En attente</span>
                             {% endif %}
+                            </div>
                         </td>
-                        <td>
+                        <td class="actions-cell">
+                            <div class="actions">
                             {% if album.conversion_status == 'pending' %}
                                 <button onclick="convertAlbum('{{ album.id }}')" class="btn-convert">🔄 Convertir</button>
                             {% elif album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
                                 <span class="btn-disabled">🔄 Conversion en cours...</span>
                             {% elif album.conversion_status == 'completed' %}
-                                <span class="btn-disabled">✅ Converti</span>
                                 <button onclick="downloadAlbum('{{ album.id }}')" class="btn-download">📥 Télécharger</button>
                                 {% if drive_export_enabled and album.session_date %}
                                     {% include "converter/_drive_export.html" %}
@@ -401,63 +375,78 @@
                                 <button onclick="convertAlbum('{{ album.id }}')" class="btn-convert">🔄 Réessayer</button>
                             {% endif %}
                             <button onclick="deleteAlbum('{{ album.id }}')" class="btn-delete">🗑️ Supprimer</button>
+                            </div>
                         </td>
                     </tr>
                 {% endfor %}
                 </tbody>
             </table>
         {% else %}
-            <p>Aucuns album.</p>
+            <p>Aucun album.</p>
         {% endif %}
     </div>
+</div>
+
+{% if drive_export_enabled and google_account %}
+    {# Question posée une fois par année : l'application ne peut pas voir si le dossier existe (scope drive.file) #}
+    <dialog id="year-dialog">
+        <form method="post" action="{% url 'google_export' %}">
+            {% csrf_token %}
+            <input type="hidden" name="album_id" id="year-album-id">
+            <h2>Dossier <span id="year-label"></span></h2>
+            <p>Ce dossier n'est pas encore connu de l'application. Existe-t-il déjà dans le Drive de la troupe ?</p>
+            <label class="choice">
+                <input type="radio" name="year_choice" value="create" required>
+                <span><strong>Non</strong> : le créer dans le dossier commun</span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="year_choice" value="existing">
+                <span><strong>Oui</strong> : je colle son URL</span>
+            </label>
+            <input type="url" name="year_url" id="year-url" class="year-url"
+                   placeholder="https://drive.google.com/drive/folders/…" disabled>
+            <div class="dialog-actions">
+                <button type="button" class="btn-light" onclick="document.getElementById('year-dialog').close()">Annuler</button>
+                <button type="submit" class="btn-drive">☁️ Exporter</button>
+            </div>
+        </form>
+    </dialog>
+{% endif %}
 
     <script>
         // Dictionnaire pour stocker les intervalles de polling
         let progressIntervals = {};
-        
+
         function convertAlbum(albumId) {
-            // Afficher un indicateur de progression
             const button = event.target;
-            const originalText = button.textContent;
             button.textContent = '⏳ Lancement...';
             button.disabled = true;
-            
-            // Créer un formulaire pour envoyer la requête de conversion
+            submitPost('{% url "convert" %}', albumId);
+        }
+
+        // Envoie un POST avec le token CSRF et l'ID de l'album, puis le serveur redirige vers l'accueil
+        function submitPost(action, albumId) {
             const form = document.createElement('form');
             form.method = 'POST';
-            form.action = '{% url "convert" %}';
-            
-            // Ajouter le token CSRF
-            const csrfToken = document.createElement('input');
-            csrfToken.type = 'hidden';
-            csrfToken.name = 'csrfmiddlewaretoken';
-            csrfToken.value = '{{ csrf_token }}';
-            form.appendChild(csrfToken);
-            
-            // Ajouter l'ID de l'album
-            const albumInput = document.createElement('input');
-            albumInput.type = 'hidden';
-            albumInput.name = 'album_id';
-            albumInput.value = albumId;
-            form.appendChild(albumInput);
-            
-            // Ajouter au DOM et soumettre : le serveur met l'album en file puis recharge l'accueil
+            form.action = action;
+            for (const [name, value] of [['csrfmiddlewaretoken', '{{ csrf_token }}'], ['album_id', albumId]]) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            }
             document.body.appendChild(form);
             form.submit();
         }
-        
+
         function startProgressMonitoring(albumId) {
-            // Arrêter le monitoring existant s'il y en a un
             if (progressIntervals[albumId]) {
                 clearInterval(progressIntervals[albumId]);
             }
-            
-            // Démarrer le polling
-            progressIntervals[albumId] = setInterval(() => {
-                updateProgress(albumId);
-            }, 1000); // Vérifier toutes les secondes
+            progressIntervals[albumId] = setInterval(() => updateProgress(albumId), 1000);
         }
-        
+
         function updateProgress(albumId) {
             fetch(`/progress/${albumId}/`)
                 .then(response => response.json())
@@ -466,12 +455,10 @@
                         console.error('Erreur:', data.error);
                         return;
                     }
-                    
                     const progressContainer = document.getElementById(`progress-container-${albumId}`);
                     const progressBar = document.getElementById(`progress-bar-${albumId}`);
-                    
+
                     if (data.status === 'converting') {
-                        // Afficher la barre de progression
                         const statusLabel = document.getElementById(`status-label-${albumId}`);
                         if (statusLabel) {
                             statusLabel.textContent = '🔄 En cours de conversion';
@@ -482,32 +469,13 @@
                             progressBar.textContent = `${data.progress}%`;
                         }
                     } else if (data.status === 'completed' || data.status === 'error') {
-                        // Arrêter le monitoring
                         clearInterval(progressIntervals[albumId]);
                         delete progressIntervals[albumId];
-                        
-                        // Recharger la page pour afficher le nouvel état
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 1000);
+                        setTimeout(() => window.location.reload(), 1000);
                     }
                 })
-                .catch(error => {
-                    console.error('Erreur lors de la récupération de la progression:', error);
-                });
+                .catch(error => console.error('Erreur lors de la récupération de la progression:', error));
         }
-        
-        // Démarrer le monitoring pour les albums déjà en cours de conversion au chargement de la page
-        document.addEventListener('DOMContentLoaded', function() {
-            {% for album in latest_album_list %}
-                {% if album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
-                    startProgressMonitoring('{{ album.id }}');
-                {% endif %}
-                {% if album.export_status == 'queued' or album.export_status == 'exporting' %}
-                    startExportMonitoring('{{ album.id }}');
-                {% endif %}
-            {% endfor %}
-        });
 
         // Suivi des exports Drive : met à jour le pourcentage, recharge la page à la fin
         function startExportMonitoring(albumId) {
@@ -527,46 +495,57 @@
             }, 2000);
         }
 
+        document.addEventListener('DOMContentLoaded', function() {
+            {% for album in latest_album_list %}
+                {% if album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
+                    startProgressMonitoring('{{ album.id }}');
+                {% endif %}
+                {% if album.export_status == 'queued' or album.export_status == 'exporting' %}
+                    startExportMonitoring('{{ album.id }}');
+                {% endif %}
+            {% endfor %}
+
+            // Fenêtre « dossier de l'année » : l'URL n'est demandée que si le dossier existe déjà
+            const dialog = document.getElementById('year-dialog');
+            if (dialog) {
+                const urlInput = document.getElementById('year-url');
+                dialog.querySelectorAll('input[name="year_choice"]').forEach(radio => {
+                    radio.addEventListener('change', () => {
+                        const existing = radio.value === 'existing' && radio.checked;
+                        urlInput.disabled = !existing;
+                        urlInput.required = existing;
+                        if (existing) urlInput.focus();
+                    });
+                });
+            }
+        });
+
+        function openYearDialog(albumId, year) {
+            const dialog = document.getElementById('year-dialog');
+            dialog.querySelector('form').reset();
+            const urlInput = document.getElementById('year-url');
+            urlInput.disabled = true;
+            urlInput.required = false;
+            document.getElementById('year-album-id').value = albumId;
+            document.getElementById('year-label').textContent = year;
+            dialog.showModal();
+        }
+
         function downloadAlbum(albumId) {
-            // Afficher un message de préparation
-            const originalText = event.target.textContent;
-            event.target.textContent = '⏳ Préparation...';
-            event.target.disabled = true;
-            
-            // Téléchargement direct via l'URL
+            const button = event.target;
+            const originalText = button.textContent;
+            button.textContent = '⏳ Préparation...';
+            button.disabled = true;
             window.location.href = `/download/${albumId}/`;
-            
-            // Restaurer le bouton après un délai
             setTimeout(() => {
-                event.target.textContent = originalText;
-                event.target.disabled = false;
+                button.textContent = originalText;
+                button.disabled = false;
             }, 3000);
         }
 
         function deleteAlbum(albumId) {
             if (confirm('Êtes-vous sûr de vouloir supprimer cet album ? Cette action est irréversible.')) {
-                // Créer un formulaire pour envoyer la requête de suppression
-                const form = document.createElement('form');
-                form.method = 'POST';
-                form.action = '{% url "delete" %}';
-                
-                // Ajouter le token CSRF
-                const csrfToken = document.createElement('input');
-                csrfToken.type = 'hidden';
-                csrfToken.name = 'csrfmiddlewaretoken';
-                csrfToken.value = '{{ csrf_token }}';
-                form.appendChild(csrfToken);
-                
-                // Ajouter l'ID de l'album
-                const albumInput = document.createElement('input');
-                albumInput.type = 'hidden';
-                albumInput.name = 'album_id';
-                albumInput.value = albumId;
-                form.appendChild(albumInput);
-                
-                // Ajouter au DOM et soumettre
-                document.body.appendChild(form);
-                form.submit();
+                submitPost('{% url "delete" %}', albumId);
             }
         }
     </script>
