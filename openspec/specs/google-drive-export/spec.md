@@ -36,7 +36,7 @@ Le système SHALL proposer « Exporter vers Drive » sur un album au statut `com
 #### Scenario: Contenu exporté
 - **WHEN** l'export d'un album de la séance du 2026-02-14 se termine
 - **THEN** le dossier commun contient `2026/2026-02-14/`
-- **AND** le sous-dossier `Toutes les photos` contient toutes les images converties de l'album
+- **AND** le sous-dossier `Photos converties` contient toutes les images converties de l'album
 - **AND** la page affiche un lien vers le dossier `2026-02-14` à la place du bouton
 
 #### Scenario: Progression affichée dans le statut
@@ -80,20 +80,20 @@ Quand Drive refuse un fichier faute d'espace sur le compte utilisé, le système
 - **AND** le message indique que l'espace Drive est insuffisant
 
 ### Requirement: Arborescence d'une séance
-Le système SHALL créer dans chaque dossier de séance les sous-dossiers `Toutes les photos`, `Exclues` et `Selection`, et dans `Selection` les sous-dossiers `Insta` et `Facebook`. Les images exportées MUST aller dans `Toutes les photos`. Le système SHALL enregistrer l'ID de chaque sous-dossier comme celui des dossiers d'année et de séance.
+Le système SHALL créer dans chaque dossier de séance les sous-dossiers `Toutes les photos`, `Photos converties`, `Exclues` et `Selection`, et dans `Selection` les sous-dossiers `Insta` et `Facebook`. Les images exportées MUST aller dans `Photos converties`. Le système SHALL enregistrer l'ID de chaque sous-dossier comme celui des dossiers d'année et de séance.
 
 #### Scenario: Premier export d'une séance
 - **WHEN** le premier export de la séance du 2026-02-14 se termine
-- **THEN** `2026-02-14/` contient `Toutes les photos/`, `Exclues/` et `Selection/`
+- **THEN** `2026-02-14/` contient `Toutes les photos/`, `Photos converties/`, `Exclues/` et `Selection/`
 - **AND** `Selection/` contient `Insta/` et `Facebook/`
-- **AND** les images sont dans `Toutes les photos/`
+- **AND** les images sont dans `Photos converties/`
 
 #### Scenario: Dossier de séance créé avant l'arborescence
-- **WHEN** un dossier de séance enregistré n'a pas encore ses sous-dossiers
-- **THEN** l'export suivant les crée dans ce dossier, sans recréer le dossier de séance
+- **WHEN** un dossier de séance enregistré n'a pas encore tous ses sous-dossiers
+- **THEN** l'export suivant crée ceux qui manquent dans ce dossier, sans recréer le dossier de séance ni les sous-dossiers existants
 
-#### Scenario: Sous-dossier « Toutes les photos » supprimé à la main
-- **WHEN** le dossier `Toutes les photos` enregistré a été supprimé dans Drive
+#### Scenario: Sous-dossier « Photos converties » supprimé à la main
+- **WHEN** le dossier `Photos converties` enregistré a été supprimé dans Drive
 - **THEN** l'export le recrée dans le même dossier de séance
 
 ### Requirement: Dossiers partagés entre membres

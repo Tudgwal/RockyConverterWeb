@@ -139,7 +139,7 @@ class WorkerExportTests(DriveExportTestCase):
         self.assertEqual(album.export_progress, 100)
         session = DriveFolder.objects.get(path="2026/2026-02-14")
         self.assertEqual(self.drive.folders[session.drive_id], ("2026-02-14", year_id))
-        photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        photos = DriveFolder.objects.get(path="2026/2026-02-14/Photos converties").drive_id
         self.assertEqual(sorted(self.drive.files), [("p0.jpg", photos), ("p1.jpg", photos)])
         self.assertEqual(album.export_folder_url, f"https://drive.google.com/drive/folders/{session.drive_id}")
 
@@ -148,7 +148,7 @@ class WorkerExportTests(DriveExportTestCase):
         self.export(self.converted_album())
 
         session_id = DriveFolder.objects.get(path="2026/2026-02-14").drive_id
-        self.assertEqual(sorted(self.drive.children(session_id)), ["Exclues", "Selection", "Toutes les photos"])
+        self.assertEqual(sorted(self.drive.children(session_id)), ["Exclues", "Photos converties", "Selection", "Toutes les photos"])
         selection = self.drive.child(session_id, "Selection")
         self.assertEqual(sorted(self.drive.children(selection)), ["Facebook", "Insta"])
         self.assertEqual(DriveFolder.objects.get(path="2026/2026-02-14/Selection/Insta").drive_id,
@@ -163,23 +163,43 @@ class WorkerExportTests(DriveExportTestCase):
 
         self.assertEqual(album.export_status, "completed", album.export_error)
         self.assertEqual(self.drive.children(year_id), ["2026-02-14"])
-        photos = self.drive.child(session_id, "Toutes les photos")
+        photos = self.drive.child(session_id, "Photos converties")
+        self.assertEqual({parent for _name, parent in self.drive.files}, {photos})
+
+    def test_session_with_previous_tree_gets_converted_folder(self):
+        # Séance exportée avant l'ajout de « Photos converties » : seul ce dossier est créé
+        year_id = self.known_year()
+        session_id = self.drive.create_folder("2026-02-14", year_id)
+        DriveFolder.objects.create(path="2026/2026-02-14", drive_id=session_id)
+        selection = self.drive.create_folder("Selection", session_id)
+        for relative, parent in [("Toutes les photos", session_id), ("Exclues", session_id),
+                                 ("Selection/Insta", selection), ("Selection/Facebook", selection)]:
+            folder_id = self.drive.create_folder(relative.rpartition("/")[2], parent)
+            DriveFolder.objects.create(path=f"2026/2026-02-14/{relative}", drive_id=folder_id)
+        DriveFolder.objects.create(path="2026/2026-02-14/Selection", drive_id=selection)
+
+        album = self.export(self.converted_album())
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(sorted(self.drive.children(session_id)),
+                         ["Exclues", "Photos converties", "Selection", "Toutes les photos"])
+        photos = self.drive.child(session_id, "Photos converties")
         self.assertEqual({parent for _name, parent in self.drive.files}, {photos})
 
     def test_photos_folder_deleted_by_hand_is_recreated_in_same_session(self):
         self.known_year()
         self.export(self.converted_album())
         session_id = DriveFolder.objects.get(path="2026/2026-02-14").drive_id
-        old_photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        old_photos = DriveFolder.objects.get(path="2026/2026-02-14/Photos converties").drive_id
         self.drive.missing.add(old_photos)
 
         album = self.export(self.converted_album())
 
         self.assertEqual(album.export_status, "completed", album.export_error)
         self.assertEqual(DriveFolder.objects.get(path="2026/2026-02-14").drive_id, session_id)
-        new_photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        new_photos = DriveFolder.objects.get(path="2026/2026-02-14/Photos converties").drive_id
         self.assertNotEqual(new_photos, old_photos)
-        self.assertEqual(self.drive.folders[new_photos], ("Toutes les photos", session_id))
+        self.assertEqual(self.drive.folders[new_photos], ("Photos converties", session_id))
         self.assertEqual(self.drive.children(session_id).count("Selection"), 1)
 
     def test_export_refused_when_permission_removed(self):
@@ -266,7 +286,7 @@ class WorkerExportTests(DriveExportTestCase):
 
         self.assertEqual(album.export_status, "completed", album.export_error)
         self.assertEqual(self.drive.uploaded_by, ["troupe-b@example.com"] * 3)
-        photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        photos = DriveFolder.objects.get(path="2026/2026-02-14/Photos converties").drive_id
         self.assertEqual({parent for _name, parent in self.drive.files}, {photos})
         self.assertEqual(album.export_account, other)
         self.assertContains(self.client.get(reverse("index")), "avec troupe-b@example.com")
