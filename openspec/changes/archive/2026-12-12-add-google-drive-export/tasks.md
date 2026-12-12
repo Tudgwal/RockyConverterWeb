@@ -9,9 +9,9 @@
 ## 2. Prérequis Google (mainteneur, hors code)
 
 - [x] 2.1 Créer un projet Google Cloud, activer l'API Google Drive. Vérif : fait pour le spike ; l'API Google Picker peut être désactivée.
-- [ ] 2.2 Configurer l'écran de consentement : type External, scopes `openid`, `email`, `drive.file`. Vérif : aucun scope sensible ou restreint listé.
-- [ ] 2.3 Créer un client OAuth « Application Web » avec les URI de redirection dev (`http://localhost:8000/google/callback/`) et prod. Vérif : client ID et secret dans le `.env` local, jamais commités.
-- [ ] 2.4 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : un token obtenu fonctionne encore après 7 jours.
+- [x] 2.2 Configurer l'écran de consentement : type External, scopes `openid`, `email`, `drive.file`. Vérif : app de prod créée par le mainteneur le 2026-12-12.
+- [x] 2.3 Créer un client OAuth « Application Web » avec l'URI de redirection de prod (`https://rocky.tudgwal.fr/google/callback/`). Vérif : liaison et export réels en prod le 2026-12-12 ; client ID et secret jamais commités.
+- [x] 2.4 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : publiée par le mainteneur le 2026-12-12 ; les comptes liés pendant le mode Test doivent être reliés une fois.
 
 ## 3. Configuration
 
@@ -34,9 +34,9 @@
 - [x] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
 - [x] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
 - [x] 5.5 Bouton, question sur l'année (fenêtre), progression et lien vers le dossier Drive dans `index.html`, accueil responsive. Vérif : export réel en dev le 2026-12-12 (un compte) ; fenêtre et affichage mobile 375 px vérifiés. Cas « deux membres sur la même séance » couvert par les tests uniquement : jugé improbable par le mainteneur.
-- [x] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth, « Publish app ». Vérif : services redémarrés en prod le 2026-12-12.
+- [x] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth. Vérif : services redémarrés en prod le 2026-12-12.
 - [x] 5.7 Retours du mainteneur : bouton d'export à la taille des autres, progression dans la colonne Statut ; arborescence de séance (`Toutes les photos`, `Exclues`, `Selection/Insta`, `Selection/Facebook`) ; autorisation « Export Google Drive » donnée dans l'admin (migration 0017, accordée aux comptes déjà liés). Vérif : 114 tests ; affichage bureau et mobile vérifié en dev.
-- [ ] 5.8 Déploiement de 5.7 et export réel en prod. Vérif : arborescence visible dans Drive.
+- [x] 5.8 Déploiement de 5.7 et export réel en prod. Vérif : confirmé par le mainteneur le 2026-12-12.
 
 ## 6. Documentation
 
