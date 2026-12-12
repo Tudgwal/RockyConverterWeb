@@ -1,4 +1,4 @@
-"""Liaison du compte Google (change add-google-drive-export, groupes 3 et 4)."""
+"""Comptes Google de la troupe (changes add-google-drive-export et shared-google-accounts)."""
 from unittest import mock
 
 from cryptography.fernet import Fernet
@@ -52,23 +52,25 @@ def messages_of(response):
 class DisabledTests(MediaTestCase):
     def setUp(self):
         super().setUp()
-        self.login(self.create_user())
-
-    def test_buttons_hidden_without_configuration(self):
-        response = self.client.get(reverse("index"))
-        self.assertFalse(response.context["google_link_enabled"])
-        self.assertNotContains(response, "Connecter mon compte Google")
+        self.login(self.create_user(is_staff=True, is_superuser=True))
 
     def test_connect_is_404_without_configuration(self):
         self.assertEqual(self.client.get(reverse("google_connect")).status_code, 404)
 
 
+def make_account(email, primary=False, token=REFRESH_TOKEN):
+    return GoogleAccount.objects.create(google_email=email, is_primary=primary,
+                                        refresh_token_encrypted=google_account.encrypt_token(token))
+
+
 @override_settings(**GOOGLE_SETTINGS)
-class GoogleLinkTests(MediaTestCase):
+class TroupeAccountLinkTests(MediaTestCase):
+    """Comptes Google de la troupe, reliés par le staff (change shared-google-accounts)."""
+
     def setUp(self):
         super().setUp()
-        self.user = self.create_user(google_allowed=True)
-        self.login(self.user)
+        self.admin = self.create_user("admin", is_staff=True, is_superuser=True)
+        self.login(self.admin)
 
     def _start(self, flow):
         with mock.patch.object(google_account, "build_flow", return_value=flow):
@@ -79,8 +81,10 @@ class GoogleLinkTests(MediaTestCase):
             response = self.client.get(reverse("google_callback"), params, follow=True)
         return response, build
 
-    def test_index_shows_connect_button(self):
-        self.assertContains(self.client.get(reverse("index")), "Connecter mon compte Google")
+    def test_admin_list_offers_link_button(self):
+        response = self.client.get(reverse("admin:converter_googleaccount_changelist"))
+        self.assertContains(response, "Relier un compte Google")
+        self.assertContains(response, reverse("google_connect"))
 
     def test_connect_redirects_to_google_with_offline_consent_and_pkce(self):
         flow = fake_flow()
@@ -88,7 +92,7 @@ class GoogleLinkTests(MediaTestCase):
 
         self.assertRedirects(response, "https://accounts.google.com/o/oauth2/auth?fake=1",
                              fetch_redirect_response=False)
-        flow.authorization_url.assert_called_once_with(access_type="offline", prompt="consent")
+        flow.authorization_url.assert_called_once_with(access_type="offline", prompt="consent select_account")
         session = self.client.session
         self.assertEqual(session[google_link.SESSION_STATE], "state-abc")
         self.assertEqual(session[google_link.SESSION_VERIFIER], "verifier-123")
@@ -102,18 +106,36 @@ class GoogleLinkTests(MediaTestCase):
         self.assertNotIn("auth%2Fdrive+", url)
         self.assertNotIn("auth%2Fdrive&", url)
 
-    def test_callback_success_links_account_with_encrypted_token(self):
-        flow = fake_flow()
+    def test_first_account_is_linked_as_primary(self):
+        flow = fake_flow(email="troupe@example.com")
         self._start(flow)
         response, build = self._callback(flow, state="state-abc", code="code-xyz")
 
         build.assert_called_once_with(state="state-abc", code_verifier="verifier-123")
         flow.fetch_token.assert_called_once_with(code="code-xyz")
-        account = GoogleAccount.objects.get(user=self.user)
-        self.assertEqual(account.google_email, "membre@example.com")
+        account = GoogleAccount.objects.get()
+        self.assertEqual(account.google_email, "troupe@example.com")
+        self.assertTrue(account.is_primary)
         self.assertEqual(google_account.decrypt_token(account.refresh_token_encrypted), REFRESH_TOKEN)
-        self.assertContains(response, "membre@example.com")
-        self.assertContains(response, "Déconnecter Google")
+        self.assertEqual(response.request["PATH_INFO"], reverse("admin:converter_googleaccount_changelist"))
+        self.assertIn("Compte Google troupe@example.com relié.", messages_of(response))
+
+    def test_second_account_is_not_primary(self):
+        make_account("a@example.com", primary=True)
+        flow = fake_flow(email="b@example.com")
+        self._start(flow)
+        self._callback(flow, state="state-abc", code="code-xyz")
+        self.assertEqual(list(GoogleAccount.objects.values_list("google_email", "is_primary")),
+                         [("a@example.com", True), ("b@example.com", False)])
+
+    def test_relinking_same_address_replaces_token(self):
+        make_account("a@example.com", primary=True, token="ancien")
+        flow = fake_flow(refresh_token="nouveau", email="a@example.com")
+        self._start(flow)
+        self._callback(flow, state="state-abc", code="code-xyz")
+        account = GoogleAccount.objects.get()
+        self.assertEqual(google_account.decrypt_token(account.refresh_token_encrypted), "nouveau")
+        self.assertTrue(account.is_primary)
 
     def test_token_is_not_stored_in_clear(self):
         flow = fake_flow()
@@ -165,63 +187,58 @@ class GoogleLinkTests(MediaTestCase):
     def test_missing_refresh_token(self):
         flow = fake_flow(refresh_token=None)
         self._start(flow)
-        response, _ = self._callback(flow, state="state-abc", code="code-xyz")
+        self._callback(flow, state="state-abc", code="code-xyz")
         self.assertFalse(GoogleAccount.objects.exists())
 
-    def test_relinking_replaces_existing_account(self):
-        GoogleAccount.objects.create(user=self.user, google_email="ancien@example.com",
-                                     refresh_token_encrypted=google_account.encrypt_token("ancien"))
-        flow = fake_flow(refresh_token="nouveau", email="nouveau@example.com")
-        self._start(flow)
-        self._callback(flow, state="state-abc", code="code-xyz")
+    def test_non_staff_cannot_link(self):
+        self.login(self.create_user("bob", google_allowed=True))
+        response = self._start(fake_flow())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("admin:login"), response["Location"])
+        self.assertIn(reverse("admin:login"),
+                      self.client.get(reverse("google_callback"), {"state": "s", "code": "c"})["Location"])
+        self.assertFalse(GoogleAccount.objects.exists())
 
-        account = GoogleAccount.objects.get(user=self.user)
-        self.assertEqual(account.google_email, "nouveau@example.com")
-        self.assertEqual(google_account.decrypt_token(account.refresh_token_encrypted), "nouveau")
+    def test_make_primary_action(self):
+        a = make_account("a@example.com", primary=True)
+        b = make_account("b@example.com")
+        self.client.post(reverse("admin:converter_googleaccount_changelist"),
+                         {"action": "make_primary", "_selected_action": [b.id]})
+        a.refresh_from_db()
+        b.refresh_from_db()
+        self.assertFalse(a.is_primary)
+        self.assertTrue(b.is_primary)
 
-    def test_disconnect_revokes_and_deletes(self):
-        GoogleAccount.objects.create(user=self.user, google_email="membre@example.com",
-                                     refresh_token_encrypted=google_account.encrypt_token(REFRESH_TOKEN))
-        with mock.patch.object(google_link.requests, "post", return_value=mock.Mock(status_code=200)) as post:
-            response = self.client.post(reverse("google_disconnect"), follow=True)
+    def test_delete_in_admin_revokes_and_passes_priority(self):
+        a = make_account("a@example.com", primary=True)
+        b = make_account("b@example.com")
+        with mock.patch.object(google_account.requests, "post", return_value=mock.Mock(status_code=200)) as post:
+            self.client.post(reverse("admin:converter_googleaccount_delete", args=[a.id]), {"post": "yes"})
 
         post.assert_called_once_with(google_account.REVOKE_URL, data={"token": REFRESH_TOKEN}, timeout=10)
+        self.assertEqual(list(GoogleAccount.objects.all()), [b])
+        b.refresh_from_db()
+        self.assertTrue(b.is_primary)
+
+    def test_delete_even_if_revoke_fails(self):
+        a = make_account("a@example.com", primary=True)
+        with mock.patch.object(google_account.requests, "post", side_effect=OSError("réseau")):
+            self.client.post(reverse("admin:converter_googleaccount_delete", args=[a.id]), {"post": "yes"})
         self.assertFalse(GoogleAccount.objects.exists())
-        self.assertIn("Compte Google déconnecté.", messages_of(response))
-        self.assertContains(response, "Connecter mon compte Google")
 
-    def test_disconnect_deletes_even_if_revoke_fails(self):
-        GoogleAccount.objects.create(user=self.user, google_email="membre@example.com",
-                                     refresh_token_encrypted=google_account.encrypt_token(REFRESH_TOKEN))
-        with mock.patch.object(google_link.requests, "post", side_effect=OSError("réseau")):
-            self.client.post(reverse("google_disconnect"))
-        self.assertFalse(GoogleAccount.objects.exists())
+    def test_admin_cannot_add_account_by_hand(self):
+        self.assertEqual(self.client.get(reverse("admin:converter_googleaccount_add")).status_code, 403)
 
-    def test_disconnect_requires_post(self):
-        self.assertEqual(self.client.get(reverse("google_disconnect")).status_code, 405)
-
-    def test_unapproved_user_cannot_connect(self):
-        self.login(self.create_user("bob", approved=False))
-        response = self._start(fake_flow())
-        self.assertRedirects(response, reverse("login"), fetch_redirect_response=False)
-
-    def test_user_without_google_permission_cannot_link(self):
-        self.login(self.create_user("bob"))
+    def test_member_index_has_no_personal_link(self):
+        self.login(self.create_user("bob", google_allowed=True))
         response = self.client.get(reverse("index"))
         self.assertNotContains(response, "Connecter mon compte Google")
-        self.assertContains(response, "demandez l'accès à un administrateur")
-        self.assertEqual(self._start(fake_flow()).status_code, 403)
-        self.assertEqual(self.client.get(reverse("google_callback"), {"state": "s", "code": "c"}).status_code, 403)
+        self.assertContains(response, "aucun compte Google de la troupe relié")
 
-    def test_disconnect_still_works_after_permission_removed(self):
-        GoogleAccount.objects.create(user=self.user, google_email="membre@example.com",
-                                     refresh_token_encrypted=google_account.encrypt_token(REFRESH_TOKEN))
-        self.user.userprofile.google_allowed = False
-        self.user.userprofile.save()
-        self.assertContains(self.client.get(reverse("index")), "Déconnecter Google")
-        with mock.patch.object(google_link.requests, "post", return_value=mock.Mock(status_code=200)):
-            self.client.post(reverse("google_disconnect"))
-        self.assertFalse(GoogleAccount.objects.filter(user=self.user).exists())
+    def test_member_without_permission_sees_hint(self):
+        make_account("a@example.com", primary=True)
+        self.login(self.create_user("bob"))
+        self.assertContains(self.client.get(reverse("index")), "demandez l'accès à un administrateur")
 
     def test_email_from_id_token(self):
         self.assertEqual(google_account.email_from_id_token(fake_id_token("a@b.fr")), "a@b.fr")

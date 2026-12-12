@@ -1,18 +1,17 @@
-{# Bouton d'export Drive d'un album, dans la colonne Actions. Contexte : album, google_account, known_years. #}
+{# Bouton d'export Drive d'un album, dans la colonne Actions. Contexte : album, drive_accounts, known_years. #}
 {% if album.export_status == 'completed' %}
     <a href="{{ album.export_folder_url }}" target="_blank" rel="noopener" class="btn btn-drive">📁 Voir dans Drive</a>
 {% elif album.export_status == 'none' or album.export_status == 'error' %}
-    {% if google_account %}
-        {% if album.session_year in known_years %}
-            <form method="post" action="{% url 'google_export' %}" class="inline-form">
-                {% csrf_token %}
-                <input type="hidden" name="album_id" value="{{ album.id }}">
-                <button type="submit" class="btn-drive">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
-            </form>
-        {% else %}
-            {# Dossier de l'année inconnu : la question s'ouvre dans une fenêtre #}
-            <button type="button" class="btn-drive" data-year-unknown="{{ album.session_year }}"
-                    onclick="openYearDialog('{{ album.id }}', '{{ album.session_year }}')">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
-        {% endif %}
+    {% if album.session_year in known_years and drive_accounts|length < 2 %}
+        {# Un seul compte et année connue : rien à demander #}
+        <form method="post" action="{% url 'google_export' %}" class="inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="album_id" value="{{ album.id }}">
+            <button type="submit" class="btn-drive">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
+        </form>
+    {% else %}
+        <button type="button" class="btn-drive" onclick="openExportDialog(this)"
+                data-album-id="{{ album.id }}" data-album-name="{{ album.name }}" data-year="{{ album.session_year }}"
+                data-year-unknown="{% if album.session_year in known_years %}false{% else %}true{% endif %}">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
     {% endif %}
 {% endif %}

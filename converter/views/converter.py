@@ -62,12 +62,13 @@ def index(request):
     latest_album_list = albums_for(request.user).order_by("-date")
     template = loader.get_template("converter/index.html")
     allowed = google_allowed(request.user)
+    drive_accounts = list(GoogleAccount.objects.all())  # prioritaire en tête
     context = {
         "latest_album_list": latest_album_list,
         "google_link_enabled": google_link_enabled(),
         "google_allowed": allowed,
-        "google_account": GoogleAccount.objects.filter(user=request.user).first(),
-        "drive_export_enabled": drive_export_enabled() and allowed,
+        "drive_accounts": drive_accounts,
+        "drive_export_enabled": drive_export_enabled() and allowed and bool(drive_accounts),
         # Années dont le dossier Drive est connu : pas de question à l'export
         "known_years": set(DriveFolder.objects.filter(path__regex=r'^[0-9]{4}$').values_list('path', flat=True)),
     }

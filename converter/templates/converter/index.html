@@ -209,7 +209,10 @@
         dialog::backdrop { background: rgba(17, 24, 39, .55); }
         dialog form { padding: 20px; }
         dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
-        dialog p { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
+        dialog fieldset { border: none; padding: 0; margin: 0 0 14px; min-width: 0; }
+        dialog legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+        .fieldset-note { margin: 0 0 8px; color: var(--muted); font-size: .85rem; }
+        .choice em { color: var(--muted); }
 
         .choice {
             display: flex;
@@ -298,16 +301,10 @@
         </div>
         <div class="header-buttons">
             {% if google_link_enabled %}
-                {% if google_account %}
-                    <span class="google-linked" id="google-status">🔗 Google : {{ google_account.google_email }}</span>
-                    <form method="post" action="{% url 'google_disconnect' %}" class="inline-form">
-                        {% csrf_token %}
-                        <button type="submit" class="google-btn">Déconnecter Google</button>
-                    </form>
-                {% elif google_allowed %}
-                    <a href="{% url 'google_connect' %}" class="btn google-btn" id="google-status">Connecter mon compte Google</a>
-                {% else %}
+                {% if not google_allowed %}
                     <span class="drive-hint" id="google-status">Export Drive : demandez l'accès à un administrateur</span>
+                {% elif not drive_accounts %}
+                    <span class="drive-hint" id="google-status">Export Drive : aucun compte Google de la troupe relié</span>
                 {% endif %}
             {% endif %}
             <a href="{% url 'upload' %}" class="btn upload-btn">📤 Nouvel album</a>
@@ -393,26 +390,45 @@
     </div>
 </div>
 
-{% if drive_export_enabled and google_account %}
-    {# Question posée une fois par année : l'application ne peut pas voir si le dossier existe (scope drive.file) #}
-    <dialog id="year-dialog">
+{% if drive_export_enabled %}
+    {# Fenêtre d'export : compte de la troupe à utiliser, et dossier de l'année s'il est inconnu #}
+    <dialog id="export-dialog">
         <form method="post" action="{% url 'google_export' %}">
             {% csrf_token %}
-            <input type="hidden" name="album_id" id="year-album-id">
-            <h2>Dossier <span id="year-label"></span></h2>
-            <p>Ce dossier n'est pas encore connu de l'application. Existe-t-il déjà dans le Drive de la troupe ?</p>
-            <label class="choice">
-                <input type="radio" name="year_choice" value="create" required>
-                <span><strong>Non</strong> : le créer dans le dossier commun</span>
-            </label>
-            <label class="choice">
-                <input type="radio" name="year_choice" value="existing">
-                <span><strong>Oui</strong> : je colle son URL</span>
-            </label>
-            <input type="url" name="year_url" id="year-url" class="year-url"
-                   placeholder="https://drive.google.com/drive/folders/…" disabled>
+            <input type="hidden" name="album_id" id="export-album-id">
+            <h2>Exporter <span id="export-album-label"></span> vers Drive</h2>
+
+            {% if drive_accounts|length > 1 %}
+            <fieldset id="account-section">
+                <legend>Compte Google</legend>
+                {% for account in drive_accounts %}
+                    <label class="choice">
+                        <input type="radio" name="account_id" value="{{ account.id }}" {% if forloop.first %}checked{% endif %} required>
+                        <span>{{ account.google_email }}{% if account.is_primary %} <em>(prioritaire)</em>{% endif %}</span>
+                    </label>
+                {% endfor %}
+                <p class="fieldset-note">Si son Drive est plein, l'export continue avec l'autre compte.</p>
+            </fieldset>
+            {% endif %}
+
+            {# L'application ne peut pas voir si le dossier de l'année existe (scope drive.file) #}
+            <fieldset id="year-section">
+                <legend>Dossier <span id="year-label"></span></legend>
+                <p class="fieldset-note">Ce dossier n'est pas encore connu de l'application. Existe-t-il déjà dans le Drive de la troupe ?</p>
+                <label class="choice">
+                    <input type="radio" name="year_choice" value="create" required>
+                    <span><strong>Non</strong> : le créer dans le dossier commun</span>
+                </label>
+                <label class="choice">
+                    <input type="radio" name="year_choice" value="existing">
+                    <span><strong>Oui</strong> : je colle son URL</span>
+                </label>
+                <input type="url" name="year_url" id="year-url" class="year-url"
+                       placeholder="https://drive.google.com/drive/folders/…" disabled>
+            </fieldset>
+
             <div class="dialog-actions">
-                <button type="button" class="btn-light" onclick="document.getElementById('year-dialog').close()">Annuler</button>
+                <button type="button" class="btn-light" onclick="document.getElementById('export-dialog').close()">Annuler</button>
                 <button type="submit" class="btn-drive">☁️ Exporter</button>
             </div>
         </form>
@@ -514,8 +530,8 @@
                 {% endif %}
             {% endfor %}
 
-            // Fenêtre « dossier de l'année » : l'URL n'est demandée que si le dossier existe déjà
-            const dialog = document.getElementById('year-dialog');
+            // Fenêtre d'export : l'URL de l'année n'est demandée que si le dossier existe déjà
+            const dialog = document.getElementById('export-dialog');
             if (dialog) {
                 const urlInput = document.getElementById('year-url');
                 dialog.querySelectorAll('input[name="year_choice"]').forEach(radio => {
@@ -529,14 +545,20 @@
             }
         });
 
-        function openYearDialog(albumId, year) {
-            const dialog = document.getElementById('year-dialog');
+        function openExportDialog(button) {
+            const dialog = document.getElementById('export-dialog');
             dialog.querySelector('form').reset();
             const urlInput = document.getElementById('year-url');
             urlInput.disabled = true;
             urlInput.required = false;
-            document.getElementById('year-album-id').value = albumId;
-            document.getElementById('year-label').textContent = year;
+            // Année connue : la question est masquée et ses champs ne sont ni validés ni envoyés
+            const yearSection = document.getElementById('year-section');
+            const yearUnknown = button.dataset.yearUnknown === 'true';
+            yearSection.disabled = !yearUnknown;
+            yearSection.hidden = !yearUnknown;
+            document.getElementById('export-album-id').value = button.dataset.albumId;
+            document.getElementById('export-album-label').textContent = button.dataset.albumName;
+            document.getElementById('year-label').textContent = button.dataset.year;
             dialog.showModal();
         }
 

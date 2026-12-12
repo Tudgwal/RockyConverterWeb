@@ -26,9 +26,11 @@ from .storage import is_image_file, safe_album_path
 logger = logging.getLogger(__name__)
 
 FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
-RELINK_MESSAGE = 'Reconnectez votre compte Google.'
-NO_ACCESS_MESSAGE = 'Vous n\'avez plus accès au dossier de la troupe.'
-QUOTA_MESSAGE = 'Espace Drive insuffisant sur votre compte Google.'
+RELINK_MESSAGE = 'Le compte Google {email} n\'est plus autorisé : un administrateur doit le relier à nouveau.'
+NO_ACCOUNT_MESSAGE = 'Aucun compte Google de la troupe n\'est relié : prévenez un administrateur.'
+NO_ACCESS_MESSAGE = 'Ce compte Google n\'a pas accès au dossier de la troupe.'
+QUOTA_MESSAGE = 'Espace Drive insuffisant sur les comptes Google de la troupe.'
+QUOTA_REASONS = {'storageQuotaExceeded', 'quotaExceeded'}
 INTERRUPTED_MESSAGE = 'Export interrompu (arrêt du worker). Relancez l\'export.'
 NOT_ALLOWED_MESSAGE = 'Export Google Drive non autorisé pour votre compte : demandez l\'accès à un administrateur.'
 
@@ -198,31 +200,62 @@ def _album_files(album):
     return files
 
 
+def _accounts_in_order(album):
+    """Compte choisi d'abord, puis les autres comptes de la troupe, le prioritaire en tête."""
+    chosen = album.export_account or GoogleAccount.objects.first()
+    if chosen is None:
+        raise ExportError(NO_ACCOUNT_MESSAGE)
+    return [chosen] + list(GoogleAccount.objects.exclude(id=chosen.id))
+
+
+def _is_quota_error(error):
+    return isinstance(error, HttpError) and bool(_reasons(error) & QUOTA_REASONS)
+
+
+def _upload(client, album, path, photos_id):
+    """Envoie un fichier. Retourne l'ID du dossier photos, recréé si on l'a supprimé à la main."""
+    try:
+        client.upload(path, photos_id)
+    except HttpError as error:
+        if _status(error) != 404:
+            raise
+        photos_id = _photos_folder(client, album, recreate=True)
+        client.upload(path, photos_id)
+    return photos_id
+
+
 def export_album(album, make_client=None):
-    """Exporte un album déjà passé en `exporting`. Termine en `completed` ou `error`."""
+    """Exporte un album déjà passé en `exporting`. Termine en `completed` ou `error`.
+
+    Si le Drive du compte utilisé est plein, l'export reprend le fichier avec le compte suivant.
+    """
     make_client = make_client or DriveClient
+    current = {'account': None}
     try:
         if not album.session_date:
             raise ExportError('Album sans date de séance : export impossible.')
-        account = GoogleAccount.objects.filter(user=album.owner).first()
-        if account is None:
-            raise ExportError(RELINK_MESSAGE)
         if not google_account.google_allowed(album.owner):
             raise ExportError(NOT_ALLOWED_MESSAGE)
         files = _album_files(album)
-        client = make_client(account)
+        accounts = _accounts_in_order(album)
+        current['account'] = accounts.pop(0)
+        client = make_client(current['account'])
         photos_id = _photos_folder(client, album)
 
         for index, path in enumerate(files):
-            try:
-                client.upload(path, photos_id)
-            except HttpError as error:
-                if _status(error) != 404:
-                    raise
-                # Dossier supprimé à la main : on le recrée une fois
-                photos_id = _photos_folder(client, album, recreate=True)
-                client.upload(path, photos_id)
-            _update_album(album, export_progress=((index + 1) * 100) // len(files))
+            while True:
+                try:
+                    photos_id = _upload(client, album, path, photos_id)
+                    break
+                except HttpError as error:
+                    if not _is_quota_error(error) or not accounts:
+                        raise
+                    logger.info("Drive de %s plein : bascule sur %s",
+                                current['account'].google_email, accounts[0].google_email)
+                    current['account'] = accounts.pop(0)
+                    client = make_client(current['account'])
+            _update_album(album, export_progress=((index + 1) * 100) // len(files),
+                          export_account=current['account'])
 
         session_id = DriveFolder.objects.get(path=_session_path(album)).drive_id
         _update_album(album, export_status='completed', export_progress=100,
@@ -230,7 +263,7 @@ def export_album(album, make_client=None):
     except AlbumDeleted:
         logger.info("Album %s supprimé pendant son export : abandon", album.id)
     except Exception as error:
-        message = _error_message(error, album)
+        message = _error_message(error, album, current['account'])
         logger.warning("Export de l'album %s en erreur : %s", album.id, message)
         try:
             _update_album(album, export_status='error', export_error=message[:255])
@@ -238,16 +271,15 @@ def export_album(album, make_client=None):
             logger.info("Album %s supprimé pendant son export : abandon", album.id)
 
 
-def _error_message(error, album):
+def _error_message(error, album, account):
     if isinstance(error, ExportError):
         return str(error)
     if isinstance(error, RefreshError):
-        # Token révoqué ou expiré : la liaison ne sert plus, l'utilisateur doit relier son compte
-        GoogleAccount.objects.filter(user=album.owner).delete()
-        return RELINK_MESSAGE
+        # Token révoqué ou expiré : un administrateur doit relier à nouveau ce compte de la troupe
+        email = account.google_email if account else ''
+        return RELINK_MESSAGE.format(email=email)
     if isinstance(error, HttpError):
-        reasons = _reasons(error)
-        if reasons & {'storageQuotaExceeded', 'quotaExceeded'}:
+        if _is_quota_error(error):
             return QUOTA_MESSAGE
         if _status(error) in (403, 404):
             return NO_ACCESS_MESSAGE

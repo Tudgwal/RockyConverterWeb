@@ -1,9 +1,10 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.models import User
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 # Register your models here.
-from .models import Album, UserProfile
+from . import google_account
+from .models import Album, GoogleAccount, UserProfile
 
 class UserProfileInline(admin.StackedInline):
     model = UserProfile
@@ -50,6 +51,47 @@ class UserProfileAdmin(admin.ModelAdmin):
         queryset.update(google_allowed=False)
         self.message_user(request, f"Export Google Drive retiré pour {queryset.count()} utilisateur(s).")
     disallow_google.short_description = "Retirer l'export Google Drive"
+
+@admin.register(GoogleAccount)
+class GoogleAccountAdmin(admin.ModelAdmin):
+    """Comptes Google de la troupe : reliés par le bouton « Relier un compte Google » (flux OAuth)."""
+    list_display = ('google_email', 'is_primary', 'linked_at')
+    fields = ('google_email', 'is_primary', 'linked_at')
+    readonly_fields = ('google_email', 'is_primary', 'linked_at')
+    actions = ['make_primary']
+    change_list_template = 'admin/converter/googleaccount/change_list.html'
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description='Rendre prioritaire')
+    def make_primary(self, request, queryset):
+        if queryset.count() != 1:
+            self.message_user(request, 'Sélectionnez un seul compte.', level=messages.ERROR)
+            return
+        account = queryset.get()
+        account.make_primary()
+        self.message_user(request, f'{account.google_email} est maintenant le compte prioritaire.')
+
+    def delete_model(self, request, obj):
+        self._delete_accounts(request, [obj])
+
+    def delete_queryset(self, request, queryset):
+        self._delete_accounts(request, list(queryset))
+
+    def _delete_accounts(self, request, accounts):
+        for account in accounts:
+            if not google_account.revoke(account):
+                self.message_user(request, f'Révocation impossible pour {account.google_email} : retirez l\'accès '
+                                           'dans ce compte Google (myaccount.google.com/connections).',
+                                  level=messages.WARNING)
+            was_primary = account.is_primary
+            account.delete()
+            if was_primary:
+                # Un autre compte reprend la priorité
+                remaining = GoogleAccount.objects.order_by('google_email').first()
+                if remaining:
+                    remaining.make_primary()
 
 # Re-register UserAdmin
 admin.site.unregister(User)

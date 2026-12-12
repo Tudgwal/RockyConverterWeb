@@ -280,7 +280,11 @@ Le worker doit tourner avec le même utilisateur que le service web : il écrit 
 
 ### 4. Export Google Drive (optionnel)
 
-Chaque membre lie son compte Google (uniquement pour l'export, pas pour se connecter au site) et envoie ses albums convertis dans le dossier commun de la troupe, avec **son propre quota Drive**. Rangement : `<dossier commun>/<année>/<date de séance>/`, qui contient `Toutes les photos/` (les photos exportées), `Exclues/` et `Selection/` (avec `Insta/` et `Facebook/`).
+Les membres envoient leurs albums convertis dans le dossier commun de la troupe avec les **comptes Google de la troupe**, reliés une fois par un administrateur. Les membres ne se connectent jamais à Google. Les fichiers comptent dans le quota du compte utilisé.
+
+**Comptes de la troupe** : admin Django, **Converter → Comptes Google de la troupe**, bouton « Relier un compte Google », choisir le compte chez Google et accepter. Chaque compte doit pouvoir modifier le dossier commun. Le premier compte relié est prioritaire ; action « Rendre prioritaire » pour changer. À l'export, le membre choisit le compte, le prioritaire étant présélectionné. Si le Drive du compte est plein, l'export continue avec l'autre compte, le prioritaire d'abord. Supprimer un compte dans l'admin révoque son accès.
+
+Rangement : `<dossier commun>/<année>/<date de séance>/`, qui contient `Toutes les photos/` (les photos exportées), `Exclues/` et `Selection/` (avec `Insta/` et `Facebook/`).
 
 L'export est réservé aux utilisateurs autorisés : dans l'admin Django, **Converter → User profiles**, cocher « Export Google Drive autorisé » (ou action « Autoriser l'export Google Drive »). C'est distinct de l'approbation du compte.
 
@@ -308,11 +312,11 @@ GOOGLE_TOKEN_ENCRYPTION_KEY=...
 
 Puis `python manage.py migrate` et redémarrage des services `rockyconverter` et `rockyconverter-worker` (le worker fait aussi les exports).
 
-⚠️ **Sauvegarder `GOOGLE_TOKEN_ENCRYPTION_KEY`** avec le `.env` : si elle est perdue ou changée, chaque membre doit relier son compte Google. **Sauvegarder aussi `db.sqlite3`** : elle contient les ID des dossiers d'année et de séance ; sans eux, l'application recrée des dossiers en double.
+⚠️ **Sauvegarder `GOOGLE_TOKEN_ENCRYPTION_KEY`** avec le `.env` : si elle est perdue ou changée, il faut relier à nouveau les comptes de la troupe. **Sauvegarder aussi `db.sqlite3`** : elle contient les ID des dossiers d'année et de séance ; sans eux, l'application recrée des dossiers en double.
 
 Fonctionnement à connaître :
 
-- L'application ne voit dans le Drive que les dossiers qu'elle a créés pour le compte connecté (scope `drive.file`). Elle ne peut donc pas savoir si un dossier d'année existe déjà : au premier export d'une année, elle demande à l'utilisateur de le créer ou de coller l'URL du dossier existant. La réponse vaut ensuite pour toute la troupe.
+- L'application ne voit dans le Drive que les dossiers qu'elle a créés avec le compte utilisé (scope `drive.file`). Elle ne peut donc pas savoir si un dossier d'année existe déjà : au premier export d'une année, elle demande à l'utilisateur de le créer ou de coller l'URL du dossier existant. La réponse vaut ensuite pour toute la troupe.
 - Seuls les albums créés avec une date de séance sont exportables. Un album exporté avec succès affiche un lien « Voir dans Drive » et ne se réexporte pas.
 
 ## �️ Désinstallation
@@ -496,7 +500,7 @@ print(f'Convertis: {Album.objects.filter(conversion_status=\"completed\").count(
 2. **Upload** : Cliquer sur "Nouvel album", saisir la date de la séance (AAAA-MM-JJ) et uploader des photos
 3. **Conversion** : Cliquer sur "Convertir" pour mettre l'album dans la file de conversion
 4. **Téléchargement** : Une fois converti, télécharger l'album en ZIP
-5. **Export Drive** (si configuré) : « Connecter mon compte Google » une fois, puis « Exporter vers Drive » sur un album converti
+5. **Export Drive** (si configuré et autorisé) : « Exporter vers Drive » sur un album converti, puis choix du compte de la troupe
 6. **Statuts** :
    - ⏳ **En attente** : Album uploadé, pas encore converti
    - ⏳ **Dans la file de conversion** : En attente du worker

@@ -1,6 +1,8 @@
-"""Liaison d'un compte Google pour l'export Drive : configuration, flux OAuth, chiffrement du token."""
+"""Comptes Google de la troupe pour l'export Drive : configuration, flux OAuth, chiffrement du token."""
+import logging
 import os
 
+import requests
 from cryptography.fernet import Fernet
 from django.conf import settings
 from google.auth import jwt
@@ -12,6 +14,8 @@ SCOPES = [
     'https://www.googleapis.com/auth/drive.file',
 ]
 REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
+
+logger = logging.getLogger(__name__)
 
 # Google renvoie les scopes sous une autre forme ('email' → 'userinfo.email', ordre différent) :
 # sans cette option, oauthlib lève une erreur « Scope has changed » au retour.
@@ -67,6 +71,16 @@ def email_from_id_token(id_token):
         return ''
     claims = jwt.decode(id_token, verify=False)
     return claims.get('email', '')
+
+
+def revoke(account):
+    """Tente de révoquer le token d'un compte auprès de Google. Retourne True si Google a confirmé."""
+    try:
+        token = decrypt_token(account.refresh_token_encrypted)
+        return requests.post(REVOKE_URL, data={'token': token}, timeout=10).status_code == 200
+    except Exception as error:
+        logger.warning("Révocation du token Google impossible : %s", type(error).__name__)
+        return False
 
 
 def google_allowed(user):
