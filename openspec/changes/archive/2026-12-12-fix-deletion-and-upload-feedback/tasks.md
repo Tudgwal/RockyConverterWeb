@@ -12,4 +12,4 @@
 
 ## 3. Déploiement
 
-- [ ] 3.1 Déployer (`git pull`, redémarrer `rockyconverter` et `rockyconverter-worker`), puis archiver ce change. Vérif : upload et conversion OK en prod.
+- [x] 3.1 Déployer (`git pull`, redémarrer `rockyconverter` et `rockyconverter-worker`), puis archiver ce change. Vérif : déployé le 2026-12-12 ; message d'erreur d'upload confirmé en prod.

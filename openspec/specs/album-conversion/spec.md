@@ -34,3 +34,12 @@ Le système SHALL, au démarrage de `run_jobs`, passer en `error` tout album res
 - **AND** le worker redémarre
 - **THEN** l'album passe en `error`
 - **AND** son propriétaire peut relancer la conversion
+
+### Requirement: Album supprimé pendant le traitement
+Le système SHALL arrêter la conversion d'un album supprimé en cours de traitement, supprimer ses fichiers temporaires, puis traiter l'album suivant. Le worker MUST NOT s'arrêter sur cette erreur.
+
+#### Scenario: Album supprimé par l'admin pendant sa conversion
+- **WHEN** un album est supprimé de la base pendant que le worker le convertit
+- **THEN** le worker abandonne cet album sans erreur fatale
+- **AND** le dossier temporaire `<id>_resized` n'existe plus
+- **AND** l'album suivant de la file est converti
