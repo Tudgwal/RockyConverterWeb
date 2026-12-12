@@ -23,7 +23,7 @@
 - [x] 4.1 Modèle `GoogleAccount` + migration, token chiffré par Fernet. Vérif : test qui lit la colonne brute et ne trouve pas le token en clair.
 - [x] 4.2 Vues `google/connect/`, `google/callback/`, `google/disconnect/` (state + PKCE). Vérif : tests avec `Flow` simulé, dont state invalide → 400 et refus → message.
 - [x] 4.3 Afficher l'état de liaison sur la page d'accueil. Vérif : test de template.
-- [ ] 4.4 Liaison réelle en dev avec le client OAuth du projet Google Cloud. Vérif : compte lié, puis déconnecté, sur `http://localhost:8000`.
+- [x] 4.4 Liaison réelle en dev avec le client OAuth du projet Google Cloud. Vérif : compte lié sur `http://localhost:8000` le 2026-12-12.
 
 ## 5. Export
 
@@ -33,8 +33,9 @@
 - [x] 5.2b Demande d'export avec année inconnue : choix « créer » ou « URL existante », extraction de l'ID depuis l'URL. Vérif : tests des formats d'URL acceptés et refusés, et de l'année déjà connue (pas de question).
 - [x] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
 - [x] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
-- [ ] 5.5 Bouton, question sur l'année, progression et lien vers le dossier Drive dans `index.html`. Vérif : tests de template faits ; reste le test manuel bout en bout avec deux vrais comptes Google en dev.
+- [x] 5.5 Bouton, question sur l'année (fenêtre), progression et lien vers le dossier Drive dans `index.html`, accueil responsive. Vérif : export réel en dev le 2026-12-12 (un compte) ; fenêtre et affichage mobile 375 px vérifiés. Cas « deux membres sur la même séance » couvert par les tests uniquement : jugé improbable par le mainteneur.
+- [ ] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth, « Publish app ». Vérif : un export réel en prod.
 
 ## 6. Documentation
 
-- [ ] 6.1 Section README « Export Google Drive » : projet Google Cloud, variables, sauvegarde de la clé de chiffrement. Vérif : relecture.
+- [x] 6.1 Section README « Export Google Drive » : projet Google Cloud, variables, sauvegarde de la clé de chiffrement et de la base. Vérif : relecture.

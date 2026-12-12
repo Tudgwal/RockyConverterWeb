@@ -9,6 +9,7 @@ Rocky Converter Web est une application qui permet aux utilisateurs de :
 - Convertir automatiquement les images au format 1920x1080 avec Pillow
 - Suivre le statut de conversion en temps réel
 - Télécharger les albums convertis en ZIP
+- Exporter les albums convertis dans le dossier Google Drive commun de la troupe
 - Gérer les albums avec suppression automatique après 14 jours
 
 ## ✨ Fonctionnalités
@@ -20,6 +21,7 @@ Rocky Converter Web est une application qui permet aux utilisateurs de :
 - ⚙️ **Worker de conversion** : les conversions tournent dans un service dédié (`manage.py run_jobs`), pas dans le serveur web
 - 👤 **Albums privés** : chaque utilisateur ne voit que ses propres albums
 - 📥 **Téléchargement ZIP** des albums convertis
+- ☁️ **Export Google Drive** vers le dossier commun, rangé par année et date de séance (optionnel)
 - 🗑️ **Nettoyage automatique** des anciens albums (cron job)
 - 💾 **Support multi-formats** : JPG, PNG, TIFF, GIF, BMP, WebP
 - 📦 **Archives supportées** : ZIP, TAR, TAR.GZ, TAR.BZ2
@@ -46,6 +48,7 @@ Le projet utilise des variables d'environnement pour la configuration. **Un fich
 - `DATABASE_URL` : URL de base de données (défaut: SQLite)
 - `CLEANUP_DAYS` : Durée de rétention des albums (défaut: 14 jours)
 - `EMAIL_*` : Configuration email pour les notifications
+- `GOOGLE_*` : Export Google Drive (voir « Export Google Drive » plus bas)
 
 ## � Installation rapide
 
@@ -275,6 +278,41 @@ sudo journalctl -u rockyconverter-worker -f
 
 Le worker doit tourner avec le même utilisateur que le service web : il écrit dans `media/` et dans la base SQLite.
 
+### 4. Export Google Drive (optionnel)
+
+Chaque membre lie son compte Google (uniquement pour l'export, pas pour se connecter au site) et envoie ses albums convertis dans le dossier commun de la troupe, avec **son propre quota Drive**. Rangement : `<dossier commun>/<année>/<date de séance>/`.
+
+Sans les variables `GOOGLE_*`, les boutons Google n'apparaissent pas.
+
+**Côté Google Cloud** (gratuit, une seule fois) :
+
+1. Créer un projet sur https://console.cloud.google.com et activer l'**API Google Drive**.
+2. Écran de consentement OAuth : type **External**, scopes `openid`, `email` et `.../auth/drive.file` uniquement. Ce sont des scopes non sensibles : pas de vérification Google.
+3. Identifiants → **ID client OAuth**, type « Application Web ». URI de redirection autorisée : `https://votre-domaine.com/google/callback/` (et `http://localhost:8000/google/callback/` pour le développement).
+4. Cliquer sur **« Publish app »** pour passer en production. En mode « Testing », l'accès de chaque membre expire au bout de 7 jours.
+
+**Côté serveur**, dans `.env` :
+
+```bash
+GOOGLE_OAUTH_CLIENT_ID=...apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET=...
+GOOGLE_OAUTH_REDIRECT_URI=https://votre-domaine.com/google/callback/
+# ID du dossier commun : la fin de son URL, après /folders/
+GOOGLE_DRIVE_EXPORT_FOLDER_ID=...
+# Clé de chiffrement des tokens Google, à générer une fois :
+# venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+GOOGLE_TOKEN_ENCRYPTION_KEY=...
+```
+
+Puis `python manage.py migrate` et redémarrage des services `rockyconverter` et `rockyconverter-worker` (le worker fait aussi les exports).
+
+⚠️ **Sauvegarder `GOOGLE_TOKEN_ENCRYPTION_KEY`** avec le `.env` : si elle est perdue ou changée, chaque membre doit relier son compte Google. **Sauvegarder aussi `db.sqlite3`** : elle contient les ID des dossiers d'année et de séance ; sans eux, l'application recrée des dossiers en double.
+
+Fonctionnement à connaître :
+
+- L'application ne voit dans le Drive que les dossiers qu'elle a créés pour le compte connecté (scope `drive.file`). Elle ne peut donc pas savoir si un dossier d'année existe déjà : au premier export d'une année, elle demande à l'utilisateur de le créer ou de coller l'URL du dossier existant. La réponse vaut ensuite pour toute la troupe.
+- Seuls les albums créés avec une date de séance sont exportables. Un album exporté avec succès affiche un lien « Voir dans Drive » et ne se réexporte pas.
+
 ## �️ Désinstallation
 
 Le projet inclut un script de désinstallation automatique qui nettoie proprement tous les composants installés.
@@ -453,10 +491,11 @@ print(f'Convertis: {Album.objects.filter(conversion_status=\"completed\").count(
 ### Pour les utilisateurs
 
 1. **Inscription** : Créer un compte (nécessite approbation admin)
-2. **Upload** : Cliquer sur "Nouvel Album" et uploader des photos
+2. **Upload** : Cliquer sur "Nouvel album", saisir la date de la séance (AAAA-MM-JJ) et uploader des photos
 3. **Conversion** : Cliquer sur "Convertir" pour mettre l'album dans la file de conversion
 4. **Téléchargement** : Une fois converti, télécharger l'album en ZIP
-5. **Statuts** :
+5. **Export Drive** (si configuré) : « Connecter mon compte Google » une fois, puis « Exporter vers Drive » sur un album converti
+6. **Statuts** :
    - ⏳ **En attente** : Album uploadé, pas encore converti
    - ⏳ **Dans la file de conversion** : En attente du worker
    - 🔄 **En cours de conversion** : Conversion en cours
