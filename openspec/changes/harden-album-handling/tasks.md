@@ -2,8 +2,8 @@
 
 ## 1. Filet de tests (avant toute modification)
 
-- [ ] 1.1 Configurer les tests : `MEDIA_ROOT` temporaire par test, `SECRET_KEY` de test. Vérif : `python manage.py test` passe sur le code actuel.
-- [ ] 1.2 Tester upload photos + ZIP + TAR, conversion, téléchargement, suppression sur le comportement actuel. Vérif : tests verts sur `main`.
+- [x] 1.1 Configurer les tests : `MEDIA_ROOT` temporaire par test, `SECRET_KEY` de test. Vérif : `python manage.py test` passe sur le code actuel.
+- [x] 1.2 Tester upload photos + ZIP + TAR, conversion, téléchargement, suppression sur le comportement actuel. Vérif : tests verts sur `main`.
 
 ## 2. Stockage et chemins
 
