@@ -21,14 +21,14 @@
 
 ## 4. Téléchargement
 
-- [ ] 4.1 ZIP sur disque (`ZIP_STORED`) servi par `FileResponse`, fichier supprimé après ouverture. Vérif : test ZIP valide + aucun fichier restant dans le dossier temporaire.
+- [x] 4.1 ZIP sur disque (`ZIP_STORED`) servi par `FileResponse`, fichier anonyme (`TemporaryFile`) supprimé à la fermeture. Vérif : test ZIP valide + aucun fichier restant dans le dossier temporaire.
 
 ## 5. Accès
 
-- [ ] 5.1 Filtrer toutes les vues sur `owner`, 404 sinon ; albums sans propriétaire réservés au staff. Vérif : tests multi-utilisateurs.
-- [ ] 5.2 Supprimer la route `/debug/` et la vue `debug_settings`. Vérif : test 404.
+- [x] 5.1 Filtrer toutes les vues sur `owner`, 404 sinon ; albums sans propriétaire réservés au staff. Vérif : tests multi-utilisateurs.
+- [x] 5.2 Supprimer la route `/debug/` et la vue `debug_settings`. Vérif : test 404.
 
 ## 6. Ménage
 
 - [x] 6.1 Supprimer `converter/views/converter_backup.py` et `converter/views/converter_clean.py`. Vérif : `python manage.py check` et tests verts.
-- [ ] 6.2 Mettre à jour le README (worker, propriété des albums). Vérif : relecture.
+- [x] 6.2 Mettre à jour le README (worker, propriété des albums). Vérif : relecture.

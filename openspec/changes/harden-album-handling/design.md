@@ -48,7 +48,7 @@ Toute opération disque passe par une fonction `safe_album_path(path)` qui réso
 
 ### Téléchargement en streaming
 
-Le ZIP est écrit dans un fichier temporaire avec `ZIP_STORED` : les JPEG sont déjà compressés. La vue ouvre le fichier, le supprime du disque (le descripteur reste valide sous Linux) et le renvoie via `FileResponse`.
+Le ZIP est écrit dans un fichier temporaire anonyme (`tempfile.TemporaryFile`) avec `ZIP_STORED` : les JPEG sont déjà compressés. Le fichier n'a pas de nom sur disque ; il disparaît quand `FileResponse` le ferme, même si le client coupe le téléchargement.
 
 ### Propriétaire
 

@@ -16,7 +16,9 @@ Rocky Converter Web est une application qui permet aux utilisateurs de :
 - 🔐 **Système d'authentification** avec approbation d'utilisateurs
 - 📤 **Upload flexible** : photos individuelles ou archives compressées
 - 🖼️ **Conversion automatique** avec Pillow (redimensionnement 1920x1080)
-- 📊 **Statuts de conversion** : En attente → En cours → Converti/Erreur
+- 📊 **Statuts de conversion** : En attente → Dans la file → En cours → Converti/Erreur
+- ⚙️ **Worker de conversion** : les conversions tournent dans un service dédié (`manage.py run_jobs`), pas dans le serveur web
+- 👤 **Albums privés** : chaque utilisateur ne voit que ses propres albums
 - 📥 **Téléchargement ZIP** des albums convertis
 - 🗑️ **Nettoyage automatique** des anciens albums (cron job)
 - 💾 **Support multi-formats** : JPG, PNG, TIFF, GIF, BMP, WebP
@@ -147,8 +149,18 @@ python check_dependencies.py
 # Lancer le serveur de développement
 python manage.py runserver
 
+# Dans un second terminal : lancer le worker de conversion
+# (sans lui, les albums restent « Dans la file de conversion »)
+python manage.py run_jobs
+
 # Accéder à l'application
 # http://127.0.0.1:8000
+```
+
+6. **Lancer les tests**
+
+```bash
+SECRET_KEY=test python manage.py test converter
 ```
 
 ## ⚙️ Configuration de production
@@ -192,7 +204,7 @@ DATABASE_URL=mysql://user:password@localhost:3306/rockyconverter
 ```bash
 # Le script d'installation en mode production configure automatiquement :
 # - Gunicorn avec configuration optimisée
-# - Service systemd pour auto-démarrage
+# - Service systemd pour auto-démarrage (web + worker de conversion)
 # - Configuration Nginx prête à l'emploi
 ./install.sh -e prod
 ```
@@ -217,12 +229,51 @@ sudo cp rockyconverter.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable rockyconverter
 sudo systemctl start rockyconverter
+
+# Configurer le worker de conversion (voir section 3)
+sudo cp rockyconverter-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rockyconverter-worker
 ```
 
 **Les fichiers fournis :**
 - `gunicorn.conf.py` : Configuration Gunicorn optimisée
 - `rockyconverter.service` : Service systemd pour auto-démarrage
+- `rockyconverter-worker.service` : Service systemd du worker de conversion
 - `nginx.conf.example` : Configuration Nginx sécurisée avec support 5GB uploads
+
+### 3. Worker de conversion (obligatoire)
+
+Les conversions ne tournent plus dans le serveur web. Le bouton « Convertir » met l'album en file ; le service `rockyconverter-worker` traite la file, un album à la fois.
+
+- Si le worker est arrêté, les albums restent « Dans la file de conversion ».
+- Si le worker s'arrête pendant une conversion, l'album passe en « Erreur » au redémarrage du worker, avec le message « Conversion interrompue ». Il suffit de relancer la conversion.
+
+Installation sur un serveur existant :
+
+```bash
+# 1. Mettre à jour le code et la base
+git pull
+source venv/bin/activate
+python manage.py migrate
+
+# 2. Adapter User, Group, WorkingDirectory et les chemins du fichier
+nano rockyconverter-worker.service
+
+# 3. Installer et démarrer le service
+sudo cp rockyconverter-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rockyconverter-worker
+
+# 4. Redémarrer le service web
+sudo systemctl restart rockyconverter
+
+# 5. Vérifier
+sudo systemctl status rockyconverter-worker
+sudo journalctl -u rockyconverter-worker -f
+```
+
+Le worker doit tourner avec le même utilisateur que le service web : il écrit dans `media/` et dans la base SQLite.
 
 ## �️ Désinstallation
 
@@ -260,11 +311,12 @@ Le script de désinstallation supprime automatiquement :
 
 **Services et processus** :
 - Service systemd `rockyconverter` (si configuré)
+- Service systemd `rockyconverter-worker` (si configuré)
 - Processus Django en cours d'exécution
 - Processus Gunicorn
 
 **Fichiers système** :
-- Service systemd (`/etc/systemd/system/rockyconverter.service`)
+- Services systemd (`/etc/systemd/system/rockyconverter.service` et `rockyconverter-worker.service`)
 - Logs système (`/var/log/rocky_converter*.log`)
 
 **Données et configuration** :
@@ -299,8 +351,8 @@ Si vous préférez désinstaller manuellement :
 
 ```bash
 # 1. Arrêter les services
-sudo systemctl stop rockyconverter
-sudo systemctl disable rockyconverter
+sudo systemctl stop rockyconverter rockyconverter-worker
+sudo systemctl disable rockyconverter rockyconverter-worker
 
 # 2. Supprimer les tâches cron
 crontab -e
@@ -308,6 +360,7 @@ crontab -e
 
 # 3. Supprimer les fichiers système
 sudo rm -f /etc/systemd/system/rockyconverter.service
+sudo rm -f /etc/systemd/system/rockyconverter-worker.service
 sudo rm -f /var/log/rocky_converter*.log
 sudo systemctl daemon-reload
 
@@ -373,6 +426,12 @@ python manage.py cleanup_old_albums --days=7
 2. Aller dans **Converter → User profiles**
 3. Approuver les nouveaux utilisateurs en cochant "Approved"
 
+### Albums et propriétaires
+
+- Chaque album appartient à l'utilisateur qui l'a créé ; les autres utilisateurs ne le voient pas.
+- Les albums créés avant cette fonctionnalité n'ont pas de propriétaire : seuls les comptes staff les voient. Pour les rendre à quelqu'un, renseigner le champ « Owner » de l'album dans l'admin Django.
+- Les nouveaux albums sont stockés dans `media/albums/<id>/`. Le nom de l'album n'est qu'un libellé.
+
 ### Monitoring
 
 ```bash
@@ -384,6 +443,7 @@ python manage.py shell -c "
 from converter.models import Album
 print(f'Total albums: {Album.objects.count()}')
 print(f'En attente: {Album.objects.filter(conversion_status=\"pending\").count()}')
+print(f'Dans la file: {Album.objects.filter(conversion_status=\"queued\").count()}')
 print(f'Convertis: {Album.objects.filter(conversion_status=\"completed\").count()}')
 "
 ```
@@ -394,10 +454,11 @@ print(f'Convertis: {Album.objects.filter(conversion_status=\"completed\").count(
 
 1. **Inscription** : Créer un compte (nécessite approbation admin)
 2. **Upload** : Cliquer sur "Nouvel Album" et uploader des photos
-3. **Conversion** : Cliquer sur "Convertir" pour redimensionner les images
+3. **Conversion** : Cliquer sur "Convertir" pour mettre l'album dans la file de conversion
 4. **Téléchargement** : Une fois converti, télécharger l'album en ZIP
 5. **Statuts** :
    - ⏳ **En attente** : Album uploadé, pas encore converti
+   - ⏳ **Dans la file de conversion** : En attente du worker
    - 🔄 **En cours de conversion** : Conversion en cours
    - ✅ **Converti** : Prêt à télécharger
    - ❌ **Erreur** : Problème lors de la conversion
@@ -410,6 +471,13 @@ print(f'Convertis: {Album.objects.filter(conversion_status=\"completed\").count(
 ## 🐛 Dépannage
 
 ### Problèmes courants
+
+**Albums bloqués « Dans la file de conversion »** :
+```bash
+# Le worker tourne-t-il ?
+sudo systemctl status rockyconverter-worker
+sudo journalctl -u rockyconverter-worker -n 50
+```
 
 **Erreur de conversion d'images** :
 ```bash
@@ -453,10 +521,13 @@ tail -f /var/log/nginx/error.log
 ```
 RockyConverterWeb/
 ├── converter/                 # Application principale
-│   ├── management/commands/   # Commandes Django personnalisées
+│   ├── management/commands/   # Commandes Django (cleanup_old_albums, run_jobs)
 │   ├── migrations/           # Migrations de base de données
 │   ├── templates/            # Templates HTML
-│   ├── views/               # Vues (logique métier)
+│   ├── tests/               # Tests (python manage.py test converter)
+│   ├── views/               # Vues web
+│   ├── jobs.py              # Conversion des albums (exécutée par le worker)
+│   ├── storage.py           # Stockage des albums et extraction d'archives
 │   ├── models.py            # Modèles de données
 │   └── urls.py              # URLs de l'application
 ├── RockyConverterWeb/        # Configuration Django

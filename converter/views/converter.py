@@ -1,11 +1,13 @@
-from django.shortcuts import render, redirect
-from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, render, redirect
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.template import loader
 from django.contrib import messages
+from django.db.models import Q
 from functools import wraps
 import os
+import re
+import tempfile
 import zipfile
-from django.http import Http404
 from django.utils.encoding import smart_str
 import logging
 
@@ -41,6 +43,12 @@ def approved_user_required(view_func):
         return view_func(request, *args, **kwargs)
     return _wrapped_view
 
+def albums_for(user):
+    """Albums accessibles : les siens ; pour le staff, aussi les albums sans propriétaire (créés avant la migration)."""
+    if user.is_staff:
+        return Album.objects.filter(Q(owner=user) | Q(owner__isnull=True))
+    return Album.objects.filter(owner=user)
+
 def _wants_json(request):
     return (request.headers.get('X-Requested-With') == 'XMLHttpRequest'
             or 'fetch' in request.META.get('HTTP_SEC_FETCH_MODE', '')
@@ -48,7 +56,7 @@ def _wants_json(request):
 
 @approved_user_required
 def index(request):
-    latest_album_list = Album.objects.order_by("-date")
+    latest_album_list = albums_for(request.user).order_by("-date")
     template = loader.get_template("converter/index.html")
     context = {
         "latest_album_list": latest_album_list,
@@ -100,74 +108,53 @@ def add(request):
 
 @approved_user_required
 def delete(request):
-    if request.method == 'POST' and 'album_id' in request.POST:
-        try:
-            album_id = request.POST.get('album_id')
-            album = Album.objects.get(id=album_id)
+    if request.method != 'POST' or 'album_id' not in request.POST:
+        return redirect('index')
 
-            # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
-            remove_album_dir(album.old_path)
-
-            # Supprimer l'enregistrement de la base de données
-            album_name = album.name
-            album.delete()
-
-            messages.success(request, f'Album "{album_name}" supprimé avec succès !')
-
-        except Album.DoesNotExist:
-            messages.error(request, 'Album non trouvé.')
-        except Exception as e:
-            messages.error(request, f'Erreur lors de la suppression: {str(e)}')
+    album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'))
+    try:
+        # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
+        remove_album_dir(album.old_path)
+        album_name = album.name
+        album.delete()
+        messages.success(request, f'Album "{album_name}" supprimé avec succès !')
+    except Exception as e:
+        messages.error(request, f'Erreur lors de la suppression: {str(e)}')
 
     return redirect('index')
 
 @approved_user_required
 def download(request, album_id):
+    album = get_object_or_404(albums_for(request.user), id=album_id)
     try:
-        album = Album.objects.get(id=album_id)
         album_path = safe_album_path(album.old_path)
-
         if not os.path.exists(album_path):
             messages.error(request, 'Le dossier de l\'album n\'existe pas.')
             return redirect('index')
 
-        # Créer un fichier ZIP temporaire
-        import tempfile
-        import re
-        temp_dir = tempfile.mkdtemp()
-
         # Nettoyer le nom du fichier pour éviter les problèmes
         safe_name = re.sub(r'[^a-zA-Z0-9_\-\s]', '', album.name)
-        safe_name = re.sub(r'\s+', '_', safe_name.strip())
+        safe_name = re.sub(r'\s+', '_', safe_name.strip()) or f'album_{album.id}'
         zip_filename = f"{safe_name}.zip"
-        zip_path = os.path.join(temp_dir, zip_filename)
 
+        # ZIP écrit sur disque (pas en mémoire). ZIP_STORED : les JPEG sont déjà compressés.
+        zip_file = tempfile.TemporaryFile(suffix='.zip')
         try:
-            # Créer le fichier ZIP
-            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            with zipfile.ZipFile(zip_file, 'w', zipfile.ZIP_STORED, allowZip64=True) as archive:
                 for root, dirs, files in os.walk(album_path):
-                    for file in files:
+                    for file in sorted(files):
                         file_path = os.path.join(root, file)
-                        # Nom relatif dans le ZIP
-                        arcname = os.path.relpath(file_path, album_path)
-                        zip_file.write(file_path, arcname)
+                        archive.write(file_path, os.path.relpath(file_path, album_path))
+            zip_file.seek(0)
+        except Exception:
+            zip_file.close()
+            raise
 
-            # Retourner le fichier en téléchargement
-            with open(zip_path, 'rb') as zip_file:
-                response = HttpResponse(zip_file.read(), content_type='application/zip')
-                response['Content-Disposition'] = f'attachment; filename="{smart_str(zip_filename)}"'
+        # TemporaryFile n'a pas de nom sur disque : il disparaît dès que FileResponse le ferme,
+        # y compris si le client coupe le téléchargement.
+        return FileResponse(zip_file, as_attachment=True, filename=smart_str(zip_filename),
+                            content_type='application/zip')
 
-            return response
-
-        finally:
-            # Nettoyer le fichier temporaire
-            if os.path.exists(zip_path):
-                os.remove(zip_path)
-            if os.path.exists(temp_dir):
-                os.rmdir(temp_dir)
-
-    except Album.DoesNotExist:
-        raise Http404("Album non trouvé")
     except Exception as e:
         messages.error(request, f'Erreur lors du téléchargement: {str(e)}')
         return redirect('index')
@@ -179,12 +166,11 @@ def convert(request):
         return redirect('index')
 
     try:
-        album = Album.objects.get(id=request.POST.get('album_id'))
+        album = albums_for(request.user).get(id=request.POST.get('album_id'))
     except (Album.DoesNotExist, ValueError):
         if _wants_json(request):
             return JsonResponse({'success': False, 'error': 'Album non trouvé.'}, status=404)
-        messages.error(request, 'Album non trouvé.')
-        return redirect('index')
+        raise Http404('Album non trouvé')
 
     if album.conversion_status in ('queued', 'converting'):
         message = f'L\'album "{album.name}" est déjà en cours de traitement.'
@@ -203,55 +189,37 @@ def convert(request):
     return redirect('index')
 
 @approved_user_required
-def debug_settings(request):
-    """Vue de debug pour afficher les paramètres d'upload"""
-    from django.conf import settings
-
-    debug_info = f"""
-    <h2>Paramètres d'upload Django</h2>
-    <p><strong>DATA_UPLOAD_MAX_NUMBER_FILES:</strong> {getattr(settings, 'DATA_UPLOAD_MAX_NUMBER_FILES', 'Non défini')}</p>
-    <p><strong>DATA_UPLOAD_MAX_MEMORY_SIZE:</strong> {getattr(settings, 'DATA_UPLOAD_MAX_MEMORY_SIZE', 'Non défini')} bytes</p>
-    <p><strong>FILE_UPLOAD_MAX_MEMORY_SIZE:</strong> {getattr(settings, 'FILE_UPLOAD_MAX_MEMORY_SIZE', 'Non défini')} bytes</p>
-    <p><a href="{request.META.get('HTTP_REFERER', '/')}">Retour</a></p>
-    """
-
-    return HttpResponse(debug_info)
-
-@approved_user_required
 def get_conversion_progress(request, album_id):
     """Vue AJAX pour récupérer la progression de conversion d'un album"""
     try:
-        album = Album.objects.get(id=album_id)
-
-        data = {
-            'album_id': album.id,
-            'album_name': album.name,
-            'status': album.conversion_status,
-            'progress': album.conversion_progress,
-            'current_file_index': album.current_file_index,
-            'current_file_name': album.current_file_name,
-            'total_files': album.file_count,
-        }
-
-        # Ajouter des informations supplémentaires selon le statut
-        if album.conversion_status == 'completed':
-            data['completion_date'] = album.conversion_date.strftime('%d/%m/%Y %H:%M:%S') if album.conversion_date else None
-            data['message'] = f'Conversion terminée ! {album.current_file_index}/{album.file_count} images traitées.'
-        elif album.conversion_status == 'queued':
-            data['message'] = 'Dans la file de conversion'
-        elif album.conversion_status == 'converting':
-            data['message'] = f'Conversion en cours... {album.current_file_index}/{album.file_count} images'
-            if album.current_file_name:
-                data['current_message'] = f'Traitement de: {album.current_file_name}'
-        elif album.conversion_status == 'error':
-            data['message'] = album.conversion_error or 'Erreur lors de la conversion'
-            data['error'] = True
-        else:  # pending
-            data['message'] = 'En attente de conversion'
-
-        return JsonResponse(data)
-
+        album = albums_for(request.user).get(id=album_id)
     except Album.DoesNotExist:
         return JsonResponse({'error': 'Album non trouvé'}, status=404)
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+
+    data = {
+        'album_id': album.id,
+        'album_name': album.name,
+        'status': album.conversion_status,
+        'progress': album.conversion_progress,
+        'current_file_index': album.current_file_index,
+        'current_file_name': album.current_file_name,
+        'total_files': album.file_count,
+    }
+
+    # Ajouter des informations supplémentaires selon le statut
+    if album.conversion_status == 'completed':
+        data['completion_date'] = album.conversion_date.strftime('%d/%m/%Y %H:%M:%S') if album.conversion_date else None
+        data['message'] = f'Conversion terminée ! {album.current_file_index}/{album.file_count} images traitées.'
+    elif album.conversion_status == 'queued':
+        data['message'] = 'Dans la file de conversion'
+    elif album.conversion_status == 'converting':
+        data['message'] = f'Conversion en cours... {album.current_file_index}/{album.file_count} images'
+        if album.current_file_name:
+            data['current_message'] = f'Traitement de: {album.current_file_name}'
+    elif album.conversion_status == 'error':
+        data['message'] = album.conversion_error or 'Erreur lors de la conversion'
+        data['error'] = True
+    else:  # pending
+        data['message'] = 'En attente de conversion'
+
+    return JsonResponse(data)
