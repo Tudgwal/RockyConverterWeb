@@ -14,7 +14,12 @@ Faits vérifiés dans la documentation Google (2026-12-12) :
 - L'API Drive au palier Standard est gratuite, sans compte de facturation. Source : developers.google.com/workspace/drive/api/guides/limits.
 - L'upload résumable est recommandé au-delà de 5 Mo. Source : developers.google.com/workspace/drive/api/guides/manage-uploads.
 
-**Non vérifié** : avec `drive.file`, si l'utilisateur sélectionne un **dossier** dans le Picker, l'application peut-elle créer des fichiers dedans ? La documentation ne le dit pas. La tâche 1 (spike) tranche ce point avant tout développement.
+Fait **vérifié par test** (spike du 2026-12-12, tâche 1.1), non documenté par Google :
+
+- Avec le seul scope `drive.file`, un compte membre à qui le dossier commun est partagé en éditeur crée un fichier dans ce dossier par `files.create` avec `parents=[<ID du dossier>]`, **sans** passer par le Google Picker : HTTP 200.
+- Le fichier créé a pour `owners` le compte membre : il compte dans le quota du membre.
+- Même résultat avec le compte propriétaire du dossier.
+- Page de test : commit `359bdda` (`openspec/changes/add-google-drive-export/spike/index.html`).
 
 ## Goals / Non-Goals
 
@@ -22,7 +27,7 @@ Faits vérifiés dans la documentation Google (2026-12-12) :
 
 - Chaque membre exporte dans le dossier commun de la troupe, avec son propre quota Drive.
 - L'ID du dossier commun est fixé en configuration.
-- Aucun scope restreint si le spike confirme que le Picker suffit.
+- Aucun scope sensible ou restreint : `drive.file` seulement.
 - Les tokens ne sont jamais stockés en clair.
 
 **Non-Goals:**
@@ -46,22 +51,18 @@ Faits vérifiés dans la documentation Google (2026-12-12) :
 
 Un nouvel export du même album crée un nouveau sous-dossier : aucun écrasement.
 
-### Autorisation du dossier via le Google Picker (une fois par utilisateur)
+### Écriture directe dans le dossier commun, sans Picker
 
-Avec `drive.file`, l'application ne voit pas le dossier commun tant que l'utilisateur ne l'a pas choisi dans le Picker. Après la liaison du compte Google, l'application ouvre le Picker directement positionné sur le dossier commun. L'utilisateur le sélectionne d'un clic. Le serveur vérifie que l'ID choisi est bien `GOOGLE_DRIVE_EXPORT_FOLDER_ID`, puis enregistre `GoogleAccount.folder_authorized_at`.
+L'export crée le sous-dossier d'album avec `parents=[GOOGLE_DRIVE_EXPORT_FOLDER_ID]`, puis les images dedans. Le sous-dossier est créé par l'application, donc couvert par `drive.file`. Aucune étape de sélection du dossier n'est demandée à l'utilisateur, et aucune clé API ni page côté navigateur n'est nécessaire.
 
-Si Drive refuse plus tard l'accès au dossier (403/404), l'application efface `folder_authorized_at` et redemande la sélection.
+Si Drive refuse l'accès au dossier commun (403/404), l'export passe en `error` avec « Vous n'avez plus accès au dossier de la troupe ».
 
-Le Picker tourne côté navigateur. Il demande une clé API restreinte au domaine de l'application, l'ID du projet Google Cloud, et un access token court transmis à la page. Le refresh token ne quitte jamais le serveur.
+### Plans de secours si Google change ce comportement
 
-### Plan B si le spike échoue : scope `drive` non vérifié
+Le spike repose sur un comportement non documenté. Si l'écriture directe se met à échouer alors que le partage est bon :
 
-Si le Picker ne donne pas le droit d'écrire dans le dossier choisi, l'application demande le scope `drive` sans passer la vérification. Conséquences, acceptables pour une troupe :
-
-- écran « app non vérifiée » à la liaison, à passer via « Paramètres avancés » ;
-- plafond de 100 utilisateurs au total.
-
-Le Picker disparaît alors : l'application écrit directement dans `GOOGLE_DRIVE_EXPORT_FOLDER_ID`.
+1. Réintroduire le Google Picker : chaque utilisateur sélectionne une fois le dossier commun (clé API Picker, numéro de projet, access token court transmis à la page). La page du spike sert de point de départ.
+2. Sinon, scope `drive` non vérifié : écran « app non vérifiée » à passer via « Paramètres avancés », plafond de 100 utilisateurs au total.
 
 ### Liaison de compte OAuth
 
@@ -69,7 +70,7 @@ Le Picker disparaît alors : l'application écrit directement dans `GOOGLE_DRIVE
 - Scopes : `openid`, `email`, `https://www.googleapis.com/auth/drive.file`.
 - `access_type=offline`, `prompt=consent` pour obtenir un refresh token ; paramètre `state` lié à la session Django ; PKCE activé.
 - Callback : `/google/callback/`, déclaré tel quel dans la console Google.
-- Modèle `GoogleAccount(user OneToOne, google_email, refresh_token_encrypted, folder_authorized_at, linked_at)`.
+- Modèle `GoogleAccount(user OneToOne, google_email, refresh_token_encrypted, linked_at)`.
 
 ### Chiffrement des tokens
 
@@ -88,15 +89,16 @@ Type « External ». Passer en « In production » (bouton « Publish app ») d�
 
 ## Risks / Trade-offs
 
-- Le propriétaire du dossier commun peut retirer le partage d'un membre : son export échoue en 403 et le Picker est redemandé, sans succès. Message : « Vous n'avez plus accès au dossier de la troupe. »
+- Le propriétaire du dossier commun peut retirer le partage d'un membre : son export échoue en 403/404. Message : « Vous n'avez plus accès au dossier de la troupe. »
+- L'écriture directe repose sur un comportement Drive non documenté (voir « Plans de secours »).
 - Quota Drive plein chez le membre qui exporte : l'export passe en `error` avec un message explicite.
 - Sans vérification de marque, l'écran de consentement n'affiche que le domaine de l'application, sans nom ni logo (support.google.com/cloud/answer/15549049). Pas d'écran « app non vérifiée » avec des scopes non sensibles. Acceptable pour une troupe ; vérification de marque possible plus tard.
 - Perte de `GOOGLE_TOKEN_ENCRYPTION_KEY` : tous les utilisateurs doivent relier leur compte. Sauvegarder la clé avec le `.env`.
 
 ## Migration Plan
 
-1. Spike (tâche 1) : confirmer l'écriture dans un dossier choisi via le Picker.
-2. Créer le projet Google Cloud, le client OAuth et la clé API Picker (mainteneur).
+1. Spike (tâche 1) : fait, écriture directe confirmée.
+2. Créer le projet Google Cloud et le client OAuth (mainteneur).
 3. Ajouter les variables au `.env` du serveur.
 4. Déployer : migration `GoogleAccount` + champs d'export.
 5. Rollback : redéployer la version précédente. Les tables ajoutées sont ignorées. Révoquer le client OAuth si besoin.
