@@ -7,6 +7,11 @@ python-dotenv==1.2.4
 # Image processing
 Pillow==13.0.0
 
+# Export Google Drive : OAuth, API Drive, chiffrement des tokens
+google-auth-oauthlib==1.5.0
+google-api-python-client==2.204.1
+cryptography==51.0.1
+
 # Optional database drivers (uncomment if needed)
 # PostgreSQL support
 # psycopg2-binary==2.9.13

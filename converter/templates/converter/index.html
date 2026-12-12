@@ -61,6 +61,32 @@
         .header-buttons {
             display: flex;
             align-items: center;
+            gap: 8px;
+        }
+
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+
+        .google-btn {
+            background-color: #fff;
+            color: #3c4043;
+            border: 1px solid #dadce0;
+            padding: 8px 14px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .google-btn:hover {
+            background-color: #f1f3f4;
+        }
+
+        .google-linked {
+            font-size: 14px;
+            color: #155724;
         }
 
         .alert {
@@ -255,6 +281,17 @@
             <p>Bienvenue, {{ user.first_name }} {{ user.last_name }} ({{ user.username }})</p>
         </div>
         <div class="header-buttons">
+            {% if google_link_enabled %}
+                {% if google_account %}
+                    <span class="google-linked" id="google-status">🔗 Google : {{ google_account.google_email }}</span>
+                    <form method="post" action="{% url 'google_disconnect' %}" class="inline-form">
+                        {% csrf_token %}
+                        <button type="submit" class="google-btn">Déconnecter Google</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'google_connect' %}" class="google-btn" id="google-status">Connecter mon compte Google</a>
+                {% endif %}
+            {% endif %}
             <a href="{% url 'upload' %}" class="upload-btn">📤 Nouvel Album</a>
             <a href="{% url 'logout' %}" class="logout-btn">Déconnexion</a>
         </div>

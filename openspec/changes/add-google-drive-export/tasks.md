@@ -14,14 +14,15 @@
 
 ## 3. Configuration
 
-- [ ] 3.1 Ajouter les dépendances Google et `cryptography` à `requirements.txt`, versions épinglées. Vérif : `pip install -r requirements.txt` OK dans WSL.
-- [ ] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent.
+- [x] 3.1 Ajouter les dépendances Google et `cryptography` à `requirements.txt`, versions épinglées. Vérif : `pip install` OK dans WSL, 74 tests OK sans avertissement.
+- [ ] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent. (`settings.py` fait et testé ; `.env.example` reste à compléter.)
 
 ## 4. Liaison de compte
 
-- [ ] 4.1 Modèle `GoogleAccount` + migration, token chiffré par Fernet. Vérif : test qui lit la colonne brute et ne trouve pas le token en clair.
-- [ ] 4.2 Vues `google/connect/`, `google/callback/`, `google/disconnect/` (state + PKCE). Vérif : tests avec `Flow` simulé, dont state invalide → 400 et refus → message.
-- [ ] 4.3 Afficher l'état de liaison sur la page d'accueil. Vérif : test de template.
+- [x] 4.1 Modèle `GoogleAccount` + migration, token chiffré par Fernet. Vérif : test qui lit la colonne brute et ne trouve pas le token en clair.
+- [x] 4.2 Vues `google/connect/`, `google/callback/`, `google/disconnect/` (state + PKCE). Vérif : tests avec `Flow` simulé, dont state invalide → 400 et refus → message.
+- [x] 4.3 Afficher l'état de liaison sur la page d'accueil. Vérif : test de template.
+- [ ] 4.4 Liaison réelle en dev avec le client OAuth du projet Google Cloud. Vérif : compte lié, puis déconnecté, sur `http://localhost:8000`.
 
 ## 5. Export
 

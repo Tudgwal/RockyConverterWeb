@@ -30,6 +30,17 @@ class Album(models.Model):
     def __str__(self):
         return self.name
 
+class GoogleAccount(models.Model):
+    """Compte Google lié à un utilisateur, utilisé uniquement pour l'export Drive."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='google_account')
+    google_email = models.CharField(max_length=254, blank=True)
+    # Refresh token chiffré par Fernet (GOOGLE_TOKEN_ENCRYPTION_KEY) : jamais en clair en base.
+    refresh_token_encrypted = models.TextField()
+    linked_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} → {self.google_email}"
+
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     approved = models.BooleanField(default=False)

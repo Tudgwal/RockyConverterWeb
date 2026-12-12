@@ -12,7 +12,8 @@ import zipfile
 from django.utils.encoding import smart_str
 import logging
 
-from ..models import Album, UserProfile
+from ..google_account import google_link_enabled
+from ..models import Album, GoogleAccount, UserProfile
 from ..forms import AlbumUploadForm
 from ..storage import (
     album_storage_dir,
@@ -61,6 +62,8 @@ def index(request):
     template = loader.get_template("converter/index.html")
     context = {
         "latest_album_list": latest_album_list,
+        "google_link_enabled": google_link_enabled(),
+        "google_account": GoogleAccount.objects.filter(user=request.user).first(),
     }
     return HttpResponse(template.render(context, request))
 
