@@ -18,5 +18,5 @@
 ## 4. Documentation et déploiement
 
 - [x] 4.1 README : comptes de la troupe. Vérif : relecture.
-- [ ] 4.2 Déploiement : `migrate` (0018), redémarrage des deux services, liaison des 2 comptes dans l'admin, le bon prioritaire. Vérif : un export réel en prod.
-- [ ] 4.3 Vérifier que le second compte a le droit de modifier le dossier « Générale ». Vérif : un export réel avec ce compte.
+- [x] 4.2 Déploiement : `migrate` (0018), redémarrage des deux services, liaison des 2 comptes dans l'admin, le bon prioritaire. Vérif : un export réel en prod.
+- [x] 4.3 Vérifier que le second compte a le droit de modifier le dossier « Générale ». Vérif : un export réel avec ce compte.

@@ -284,7 +284,7 @@ Les membres envoient leurs albums convertis dans le dossier commun de la troupe 
 
 **Comptes de la troupe** : admin Django, **Converter → Comptes Google de la troupe**, bouton « Relier un compte Google », choisir le compte chez Google et accepter. Chaque compte doit pouvoir modifier le dossier commun. Le premier compte relié est prioritaire ; action « Rendre prioritaire » pour changer. À l'export, le membre choisit le compte, le prioritaire étant présélectionné. Si le Drive du compte est plein, l'export continue avec l'autre compte, le prioritaire d'abord. Supprimer un compte dans l'admin révoque son accès.
 
-Rangement : `<dossier commun>/<année>/<date de séance>/`, qui contient `Toutes les photos/` (les photos exportées), `Exclues/` et `Selection/` (avec `Insta/` et `Facebook/`).
+Rangement : `<dossier commun>/<année>/<date de séance>/`, qui contient `Toutes les photos/`, `Photos converties/` (les photos exportées), `Exclues/` et `Selection/` (avec `Insta/` et `Facebook/`).
 
 L'export est réservé aux utilisateurs autorisés : dans l'admin Django, **Converter → User profiles**, cocher « Export Google Drive autorisé » (ou action « Autoriser l'export Google Drive »). C'est distinct de l'approbation du compte.
 

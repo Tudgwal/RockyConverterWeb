@@ -1,5 +1,5 @@
 """Export d'un album converti vers le dossier Drive commun :
-<dossier commun>/<année>/<date de séance>/Toutes les photos/.
+<dossier commun>/<année>/<date de séance>/Photos converties/.
 
 Exécuté par le worker `run_jobs`. Les ID des dossiers créés sont gardés dans `DriveFolder`
 (voir design.md : avec drive.file, un compte ne voit pas les dossiers créés par un autre).
@@ -35,8 +35,8 @@ INTERRUPTED_MESSAGE = 'Export interrompu (arrêt du worker). Relancez l\'export.
 NOT_ALLOWED_MESSAGE = 'Export Google Drive non autorisé pour votre compte : demandez l\'accès à un administrateur.'
 
 # Arborescence d'un dossier de séance, parents avant enfants. Les photos vont dans PHOTOS_FOLDER.
-PHOTOS_FOLDER = 'Toutes les photos'
-SESSION_TREE = [PHOTOS_FOLDER, 'Exclues', 'Selection', 'Selection/Insta', 'Selection/Facebook']
+PHOTOS_FOLDER = 'Photos converties'
+SESSION_TREE = ['Toutes les photos', PHOTOS_FOLDER, 'Exclues', 'Selection', 'Selection/Insta', 'Selection/Facebook']
 
 DRIVE_HOSTS = {'drive.google.com'}
 DRIVE_FOLDER_PATH = re.compile(r'^/drive/(?:u/\d+/)?folders/([A-Za-z0-9_-]{10,})/?$')
@@ -156,7 +156,7 @@ def _session_folder(client, album, recreate=False):
 
 
 def _create_session_tree(client, album, session_id):
-    """Crée les sous-dossiers de séance pas encore enregistrés. Retourne l'ID de « Toutes les photos »."""
+    """Crée les sous-dossiers de séance pas encore enregistrés. Retourne l'ID de « Photos converties »."""
     session_path = _session_path(album)
     ids = {'': session_id}
     for relative in SESSION_TREE:
@@ -172,7 +172,7 @@ def _create_session_tree(client, album, session_id):
 
 
 def _photos_folder(client, album, recreate=False):
-    """ID du dossier « Toutes les photos » de la séance, créé avec l'arborescence au besoin."""
+    """ID du dossier « Photos converties » de la séance, créé avec l'arborescence au besoin."""
     path = f'{_session_path(album)}/{PHOTOS_FOLDER}'
     if recreate:
         DriveFolder.objects.filter(path=path).delete()
