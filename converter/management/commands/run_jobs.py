@@ -7,7 +7,7 @@ from converter.jobs import recover_interrupted_jobs, run_pending_jobs
 
 
 class Command(BaseCommand):
-    help = "Worker : traite les conversions d'albums en file d'attente (à lancer via systemd)"
+    help = "Worker : traite les conversions et exports Drive en file d'attente (à lancer via systemd)"
 
     def add_arguments(self, parser):
         parser.add_argument('--once', action='store_true',
@@ -18,7 +18,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         recovered = recover_interrupted_jobs()
         if recovered:
-            self.stdout.write(self.style.WARNING(f"{recovered} conversion(s) interrompue(s) passée(s) en erreur"))
+            self.stdout.write(self.style.WARNING(
+                f"{recovered} conversion(s) interrompue(s) passée(s) en erreur (exports Drive compris)"))
 
         while True:
             close_old_connections()

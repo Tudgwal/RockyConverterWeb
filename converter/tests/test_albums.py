@@ -26,7 +26,7 @@ class UploadTests(MediaTestCase):
 
     def test_upload_individual_photos(self):
         response = self.client.post(reverse("upload"), {
-            "name": "Spectacle",
+            "session_date": "2026-02-14",
             "photos": [make_upload("a.jpg"), make_upload("b.png", fmt="PNG")],
         })
 
@@ -43,7 +43,7 @@ class UploadTests(MediaTestCase):
             "notes.txt": b"pas une image",
         })
 
-        self.client.post(reverse("upload"), {"name": "Zip", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         album = Album.objects.get()
         self.assertEqual(album.file_count, 2)
@@ -55,14 +55,14 @@ class UploadTests(MediaTestCase):
             "sous/b.jpg": make_image_bytes(),
         })
 
-        self.client.post(reverse("upload"), {"name": "Tar", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         album = Album.objects.get()
         self.assertEqual(album.file_count, 2)
         self.assertEqual(sorted(os.listdir(album.old_path)), ["a.jpg", "b.jpg"])
 
     def test_upload_without_files_is_rejected(self):
-        self.client.post(reverse("upload"), {"name": "Vide"})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14"})
 
         self.assertFalse(Album.objects.exists())
 
@@ -73,7 +73,7 @@ class ConversionTests(MediaTestCase):
         self.user = self.create_user()
         self.login(self.user)
         self.client.post(reverse("upload"), {
-            "name": "Spectacle",
+            "session_date": "2026-02-14",
             "photos": [
                 make_upload("paysage.jpg", size=(4000, 3000)),
                 make_upload("transparent.png", size=(800, 600), fmt="PNG"),
@@ -128,7 +128,7 @@ class DownloadTests(MediaTestCase):
         self.user = self.create_user()
         self.login(self.user)
         self.client.post(reverse("upload"), {
-            "name": "Spectacle 2026",
+            "session_date": "2026-02-14",
             "photos": [make_upload("a.jpg"), make_upload("b.jpg")],
         })
         self.album = Album.objects.get()
@@ -138,7 +138,7 @@ class DownloadTests(MediaTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/zip")
-        self.assertIn('filename="Spectacle_2026.zip"', response["Content-Disposition"])
+        self.assertIn('filename="2026-02-14.zip"', response["Content-Disposition"])
         content = b"".join(response.streaming_content) if response.streaming else response.content
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             self.assertEqual(sorted(archive.namelist()), ["a.jpg", "b.jpg"])
@@ -154,7 +154,7 @@ class DeleteTests(MediaTestCase):
         super().setUp()
         self.user = self.create_user()
         self.login(self.user)
-        self.client.post(reverse("upload"), {"name": "A supprimer", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
         self.album = Album.objects.get()
 
     def test_delete_removes_folder_and_record(self):

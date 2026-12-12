@@ -235,17 +235,17 @@
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             
-            <!-- Nom de l'album -->
+            <!-- Date de la séance : nom de l'album et dossier Drive -->
             <div class="form-group">
-                <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
-                {{ form.name }}
-                {% if form.name.errors %}
+                <label for="{{ form.session_date.id_for_label }}">{{ form.session_date.label }}</label>
+                {{ form.session_date }}
+                {% if form.session_date.errors %}
                     <div class="help-text" style="color: #dc3545;">
-                        {{ form.name.errors.0 }}
+                        {{ form.session_date.errors.0 }}
                     </div>
                 {% endif %}
                 <div class="help-text">
-                    Donnez un nom à votre album (par exemple: "Vacances 2025", "Mariage Sophie")
+                    L'album portera ce nom, au format AAAA-MM-JJ (par exemple : 2026-02-14).
                 </div>
             </div>
 

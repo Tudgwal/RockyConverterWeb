@@ -1,0 +1,25 @@
+{# Export Google Drive d'un album converti. Contexte : album, google_account, known_years. #}
+<div class="drive-export" id="drive-export-{{ album.id }}">
+{% if album.export_status == 'completed' %}
+    <a href="{{ album.export_folder_url }}" target="_blank" rel="noopener" class="btn btn-drive">📁 Voir dans Drive</a>
+{% elif album.export_status == 'queued' or album.export_status == 'exporting' %}
+    <span class="btn-disabled" id="export-label-{{ album.id }}">☁️ Export Drive {% if album.export_status == 'exporting' %}{{ album.export_progress }}%{% else %}en attente{% endif %}</span>
+{% elif not google_account %}
+    <small class="drive-hint">Connectez votre compte Google pour exporter.</small>
+{% else %}
+    {% if album.export_status == 'error' %}
+        <small class="drive-error">⚠️ {{ album.export_error }}</small>
+    {% endif %}
+    {% if album.session_year in known_years %}
+        <form method="post" action="{% url 'google_export' %}" class="inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="album_id" value="{{ album.id }}">
+            <button type="submit" class="btn-drive">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
+        </form>
+    {% else %}
+        {# Dossier de l'année inconnu : la question s'ouvre dans une fenêtre #}
+        <button type="button" class="btn-drive" data-year-unknown="{{ album.session_year }}"
+                onclick="openYearDialog('{{ album.id }}', '{{ album.session_year }}')">☁️ {% if album.export_status == 'error' %}Réessayer l'export{% else %}Exporter vers Drive{% endif %}</button>
+    {% endif %}
+{% endif %}
+</div>

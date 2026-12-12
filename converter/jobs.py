@@ -131,9 +131,12 @@ def _remove_temp_dir(path):
 
 
 def recover_interrupted_jobs():
-    """Passe en `error` les albums restés en `converting` (worker arrêté en cours de route)."""
-    return Album.objects.filter(conversion_status='converting').update(
+    """Passe en `error` les conversions et exports restés en cours (worker arrêté en cours de route)."""
+    from .drive_export import recover_interrupted_exports
+
+    conversions = Album.objects.filter(conversion_status='converting').update(
         conversion_status='error', conversion_error=INTERRUPTED_MESSAGE)
+    return conversions + recover_interrupted_exports()
 
 
 def claim_next_album():
@@ -148,11 +151,19 @@ def claim_next_album():
 
 
 def run_pending_jobs():
-    """Traite toute la file. Retourne le nombre d'albums traités."""
+    """Traite toute la file : conversions d'abord, puis exports Drive. Retourne le nombre de tâches traitées."""
+    from .drive_export import claim_next_export, export_album
+
     processed = 0
     while True:
         album = claim_next_album()
-        if album is None:
-            return processed
-        convert_album(album)
-        processed += 1
+        if album is not None:
+            convert_album(album)
+            processed += 1
+            continue
+        album = claim_next_export()
+        if album is not None:
+            export_album(album)
+            processed += 1
+            continue
+        return processed

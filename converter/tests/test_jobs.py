@@ -16,7 +16,7 @@ class QueueTests(MediaTestCase):
     def setUp(self):
         super().setUp()
         self.login(self.create_user())
-        self.client.post(reverse("upload"), {"name": "Spectacle", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
         self.album = Album.objects.get()
 
     def test_convert_request_only_queues(self):
@@ -61,8 +61,8 @@ class WorkerTests(MediaTestCase):
         self.login(self.create_user())
 
     def _queued_album(self, name):
-        self.client.post(reverse("upload"), {"name": name, "photos": [make_upload(f"{name}.jpg")]})
-        album = Album.objects.get(name=name)
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload(f"{name}.jpg")]})
+        album = Album.objects.latest("id")
         self.client.post(reverse("convert"), {"album_id": album.id})
         return album
 

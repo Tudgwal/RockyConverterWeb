@@ -191,3 +191,10 @@ if not DEBUG:
 # Rocky Converter specific settings
 CLEANUP_DAYS = int(os.getenv('CLEANUP_DAYS', '14'))
 CLEANUP_LOG_PATH = os.getenv('CLEANUP_LOG_PATH', os.path.join(BASE_DIR.parent, 'rocky_converter_cleanup.log'))
+
+# Export Google Drive (optionnel : les boutons Google sont masqués si une variable manque)
+GOOGLE_OAUTH_CLIENT_ID = os.getenv('GOOGLE_OAUTH_CLIENT_ID', '')
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv('GOOGLE_OAUTH_CLIENT_SECRET', '')
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv('GOOGLE_OAUTH_REDIRECT_URI', '')
+GOOGLE_DRIVE_EXPORT_FOLDER_ID = os.getenv('GOOGLE_DRIVE_EXPORT_FOLDER_ID', '')
+GOOGLE_TOKEN_ENCRYPTION_KEY = os.getenv('GOOGLE_TOKEN_ENCRYPTION_KEY', '')

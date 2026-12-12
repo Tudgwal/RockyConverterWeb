@@ -19,8 +19,8 @@ class DeletedDuringConversionTests(MediaTestCase):
 
     def _queued_album(self, name, count=3):
         self.client.post(reverse("upload"), {
-            "name": name, "photos": [make_upload(f"{name}_{i}.jpg") for i in range(count)]})
-        album = Album.objects.get(name=name)
+            "session_date": "2026-02-14", "photos": [make_upload(f"{name}_{i}.jpg") for i in range(count)]})
+        album = Album.objects.latest("id")
         self.client.post(reverse("convert"), {"album_id": album.id})
         return album
 
@@ -72,7 +72,7 @@ class UploadFeedbackTests(MediaTestCase):
 
     def test_xhr_success_returns_redirect_and_message_shows_on_index(self):
         response = self.client.post(reverse("upload"), {
-            "name": "Spectacle", "photos": [make_upload("a.jpg")]}, **XHR)
+            "session_date": "2026-02-14", "photos": [make_upload("a.jpg")]}, **XHR)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"success": True, "redirect": reverse("index")})
@@ -82,7 +82,7 @@ class UploadFeedbackTests(MediaTestCase):
     def test_xhr_upload_without_valid_image_returns_errors(self):
         archive = make_zip_upload("vide.zip", {"notes.txt": b"rien"})
 
-        response = self.client.post(reverse("upload"), {"name": "Vide", "compressed_file": archive}, **XHR)
+        response = self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive}, **XHR)
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"success": False, "errors": ["Aucun fichier valide n'a été uploadé."]})
@@ -91,7 +91,7 @@ class UploadFeedbackTests(MediaTestCase):
         self.assertEqual(list(get_messages(response.wsgi_request)), [])
 
     def test_xhr_form_without_files_returns_form_error(self):
-        response = self.client.post(reverse("upload"), {"name": "Rien"}, **XHR)
+        response = self.client.post(reverse("upload"), {"session_date": "2026-02-14"}, **XHR)
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("Veuillez sélectionner", response.json()["errors"][0])
@@ -99,7 +99,7 @@ class UploadFeedbackTests(MediaTestCase):
     def test_classic_post_failure_renders_upload_page_with_error(self):
         archive = make_zip_upload("vide.zip", {"notes.txt": b"rien"})
 
-        response = self.client.post(reverse("upload"), {"name": "Vide", "compressed_file": archive})
+        response = self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "converter/upload.html")

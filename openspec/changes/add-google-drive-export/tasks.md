@@ -1,42 +1,41 @@
 # Tasks
 
-## 1. Spike : écriture via le Picker (bloquant)
+## 1. Spike : écriture dans le dossier commun (bloquant)
 
-- [ ] 1.1 Dans un projet Google Cloud de test, avec un token `drive.file` : sélectionner via le Picker un dossier partagé par un autre compte, puis appeler `files.create` avec `parents=[<id du dossier>]`. Vérif : le fichier est créé et compte dans le quota du compte qui l'envoie.
-- [ ] 1.2 Si 1.1 échoue : basculer sur le plan B de `design.md` (scope `drive` non vérifié) et mettre à jour les specs. Vérif : `design.md` et specs à jour avant le groupe 4.
+- [x] 1.1 Dans un projet Google Cloud de test, avec un token `drive.file` d'un compte membre : appeler `files.create` avec `parents=[<id du dossier commun>]`, avant et après sélection dans le Picker. Vérif : fait le 2026-12-12. HTTP 200 dès avant le Picker ; `owners` = le membre, donc son quota.
+- [x] 1.3 Spike 2 : un membre B retrouve-t-il un sous-dossier créé via l'app par A ? Vérif : fait le 2026-12-12. `files.list` vide pour B ; création de sous-dossier et de fichier par ID : HTTP 200. D'où le registre `DriveFolder`.
+- [x] 1.2 Retirer le Picker de `design.md`, `proposal.md` et des specs, garder les plans de secours. Vérif : plus aucune mention de `GOOGLE_PICKER_API_KEY` ni de `folder_authorized_at` hors plans de secours.
 
 ## 2. Prérequis Google (mainteneur, hors code)
 
-- [ ] 2.1 Créer un projet Google Cloud, activer l'API Google Drive et l'API Google Picker. Vérif : les deux API sont listées comme activées.
+- [x] 2.1 Créer un projet Google Cloud, activer l'API Google Drive. Vérif : fait pour le spike ; l'API Google Picker peut être désactivée.
 - [ ] 2.2 Configurer l'écran de consentement : type External, scopes `openid`, `email`, `drive.file`. Vérif : aucun scope sensible ou restreint listé.
 - [ ] 2.3 Créer un client OAuth « Application Web » avec les URI de redirection dev (`http://localhost:8000/google/callback/`) et prod. Vérif : client ID et secret dans le `.env` local, jamais commités.
-- [ ] 2.4 Créer une clé API restreinte à l'API Picker et aux domaines de l'app. Vérif : la clé est refusée depuis un autre domaine.
-- [ ] 2.5 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : un token obtenu fonctionne encore après 7 jours.
+- [ ] 2.4 Passer l'écran de consentement en « In production » (« Publish app ») avant la mise en service. Vérif : un token obtenu fonctionne encore après 7 jours.
 
 ## 3. Configuration
 
-- [ ] 3.1 Ajouter les dépendances Google et `cryptography` à `requirements.txt`, versions épinglées. Vérif : `pip install -r requirements.txt` OK dans WSL.
-- [ ] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent.
+- [x] 3.1 Ajouter les dépendances Google et `cryptography` à `requirements.txt`, versions épinglées. Vérif : `pip install` OK dans WSL, 74 tests OK sans avertissement.
+- [x] 3.2 Ajouter les variables `GOOGLE_*` à `settings.py` et `.env.example`. Vérif : boutons Google masqués quand les variables manquent (test `DisabledTests`).
 
 ## 4. Liaison de compte
 
-- [ ] 4.1 Modèle `GoogleAccount` + migration, token chiffré par Fernet. Vérif : test qui lit la colonne brute et ne trouve pas le token en clair.
-- [ ] 4.2 Vues `google/connect/`, `google/callback/`, `google/disconnect/` (state + PKCE). Vérif : tests avec `Flow` simulé, dont state invalide → 400 et refus → message.
-- [ ] 4.3 Afficher l'état de liaison sur la page d'accueil. Vérif : test de template.
+- [x] 4.1 Modèle `GoogleAccount` + migration, token chiffré par Fernet. Vérif : test qui lit la colonne brute et ne trouve pas le token en clair.
+- [x] 4.2 Vues `google/connect/`, `google/callback/`, `google/disconnect/` (state + PKCE). Vérif : tests avec `Flow` simulé, dont state invalide → 400 et refus → message.
+- [x] 4.3 Afficher l'état de liaison sur la page d'accueil. Vérif : test de template.
+- [x] 4.4 Liaison réelle en dev avec le client OAuth du projet Google Cloud. Vérif : compte lié sur `http://localhost:8000` le 2026-12-12.
 
-## 5. Autorisation du dossier commun
+## 5. Export
 
-- [ ] 5.1 Page Picker positionnée sur `GOOGLE_DRIVE_EXPORT_FOLDER_ID`, access token court transmis à la page. Vérif : test manuel en dev.
-- [ ] 5.2 Endpoint qui vérifie l'ID choisi et enregistre `folder_authorized_at`. Vérif : tests bon ID / mauvais ID.
+- [x] 5.0 Date de séance à l'upload (`session_date`, migration 0015), utilisée comme nom d'album. Vérif : tests `test_session_date`, format invalide refusé.
+- [x] 5.1 Champs d'export sur `Album`, modèle `DriveFolder` + migration 0016. Vérif : `makemigrations --check` propre ; `migrate` sur une copie de la base de prod reste à faire au déploiement.
+- [x] 5.2 Client Drive : dossiers `<année>/<date>` via le registre `DriveFolder` (séance recréée sur 404 ; année retirée du registre sur 404), upload résumable. Vérif : tests avec l'API Drive simulée, dont deux membres sur la même séance.
+- [x] 5.2b Demande d'export avec année inconnue : choix « créer » ou « URL existante », extraction de l'ID depuis l'URL. Vérif : tests des formats d'URL acceptés et refusés, et de l'année déjà connue (pas de question).
+- [x] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
+- [x] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
+- [x] 5.5 Bouton, question sur l'année (fenêtre), progression et lien vers le dossier Drive dans `index.html`, accueil responsive. Vérif : export réel en dev le 2026-12-12 (un compte) ; fenêtre et affichage mobile 375 px vérifiés. Cas « deux membres sur la même séance » couvert par les tests uniquement : jugé improbable par le mainteneur.
+- [ ] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth, « Publish app ». Vérif : un export réel en prod.
 
-## 6. Export
+## 6. Documentation
 
-- [ ] 6.1 Champs d'export sur `Album` + migration. Vérif : `migrate` OK sur une copie de la base.
-- [ ] 6.2 Client Drive : sous-dossier d'album dans le dossier commun, upload résumable. Vérif : tests avec l'API Drive simulée.
-- [ ] 6.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
-- [ ] 6.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
-- [ ] 6.5 Bouton, progression et lien vers le sous-dossier Drive dans `index.html`. Vérif : test manuel bout en bout avec deux vrais comptes Google en dev.
-
-## 7. Documentation
-
-- [ ] 7.1 Section README « Export Google Drive » : projet Google Cloud, clé Picker, variables, sauvegarde de la clé de chiffrement. Vérif : relecture.
+- [x] 6.1 Section README « Export Google Drive » : projet Google Cloud, variables, sauvegarde de la clé de chiffrement et de la base. Vérif : relecture.

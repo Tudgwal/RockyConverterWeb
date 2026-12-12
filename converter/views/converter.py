@@ -12,7 +12,9 @@ import zipfile
 from django.utils.encoding import smart_str
 import logging
 
-from ..models import Album, UserProfile
+from ..drive_export import drive_export_enabled
+from ..google_account import google_link_enabled
+from ..models import Album, DriveFolder, GoogleAccount, UserProfile
 from ..forms import AlbumUploadForm
 from ..storage import (
     album_storage_dir,
@@ -61,17 +63,23 @@ def index(request):
     template = loader.get_template("converter/index.html")
     context = {
         "latest_album_list": latest_album_list,
+        "google_link_enabled": google_link_enabled(),
+        "google_account": GoogleAccount.objects.filter(user=request.user).first(),
+        "drive_export_enabled": drive_export_enabled(),
+        # Années dont le dossier Drive est connu : pas de question à l'export
+        "known_years": set(DriveFolder.objects.filter(path__regex=r'^[0-9]{4}$').values_list('path', flat=True)),
     }
     return HttpResponse(template.render(context, request))
 
 def _create_album_from_upload(request, form):
     """Crée l'album et écrit ses fichiers. Retourne (message de succès, None) ou (None, liste d'erreurs)."""
-    album_name = form.cleaned_data['name']
+    session_date = form.cleaned_data['session_date']
+    album_name = session_date.isoformat()
     photos = request.FILES.getlist('photos')
     compressed_file = form.cleaned_data.get('compressed_file')
 
     # Le dossier dérive de l'id : créer l'album avant d'écrire les fichiers
-    album = Album.objects.create(name=album_name, owner=request.user)
+    album = Album.objects.create(name=album_name, session_date=session_date, owner=request.user)
     album.old_path = album_storage_dir(album.id)
     album.save(update_fields=['old_path'])
 
@@ -125,6 +133,9 @@ def delete(request):
     album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'))
     if album.conversion_status == 'converting':
         messages.error(request, f'L\'album "{album.name}" est en cours de conversion : attendez la fin pour le supprimer.')
+        return redirect('index')
+    if album.export_status == 'exporting':
+        messages.error(request, f'L\'album "{album.name}" est en cours d\'export : attendez la fin pour le supprimer.')
         return redirect('index')
     try:
         # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
@@ -218,6 +229,8 @@ def get_conversion_progress(request, album_id):
         'current_file_index': album.current_file_index,
         'current_file_name': album.current_file_name,
         'total_files': album.file_count,
+        'export_status': album.export_status,
+        'export_progress': album.export_progress,
     }
 
     # Ajouter des informations supplémentaires selon le statut

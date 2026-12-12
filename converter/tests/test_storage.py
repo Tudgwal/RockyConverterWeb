@@ -42,18 +42,23 @@ class AlbumDirectoryTests(MediaTestCase):
         self.user = self.create_user()
         self.login(self.user)
 
-    def test_album_named_dotdot_is_stored_under_its_id(self):
-        self.client.post(reverse("upload"), {"name": "..", "photos": [make_upload("a.jpg")]})
+    def test_album_named_dotdot_is_rejected(self):
+        # Le nom vient maintenant d'une date validée : un nom comme ".." ne peut plus être saisi
+        self.client.post(reverse("upload"), {"session_date": "..", "photos": [make_upload("a.jpg")]})
+        self.assertFalse(Album.objects.exists())
+
+    def test_album_is_stored_under_its_id(self):
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
 
         album = Album.objects.get()
-        self.assertEqual(album.name, "..")
+        self.assertEqual(album.name, "2026-02-14")
         expected = os.path.realpath(os.path.join(self.media_root, "albums", str(album.id)))
         self.assertEqual(album.old_path, expected)
         self.assertEqual(os.listdir(album.old_path), ["a.jpg"])
 
     def test_two_albums_with_same_name_do_not_overwrite(self):
-        self.client.post(reverse("upload"), {"name": "Spectacle", "photos": [make_upload("a.jpg")]})
-        self.client.post(reverse("upload"), {"name": "Spectacle", "photos": [make_upload("b.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("b.jpg")]})
 
         first, second = Album.objects.order_by("id")
         self.assertNotEqual(first.old_path, second.old_path)
@@ -61,21 +66,21 @@ class AlbumDirectoryTests(MediaTestCase):
         self.assertEqual(os.listdir(second.old_path), ["b.jpg"])
 
     def test_album_owner_is_uploader(self):
-        self.client.post(reverse("upload"), {"name": "A", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
 
         self.assertEqual(Album.objects.get().owner, self.user)
 
     def test_upload_without_valid_image_leaves_nothing(self):
         archive = make_zip_upload("vide.zip", {"notes.txt": b"rien"})
 
-        self.client.post(reverse("upload"), {"name": "Vide", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         self.assertFalse(Album.objects.exists())
         albums = os.path.join(self.media_root, "albums")
         self.assertEqual(os.listdir(albums) if os.path.exists(albums) else [], [])
 
     def test_delete_refuses_path_outside_albums_root(self):
-        self.client.post(reverse("upload"), {"name": "A", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
         album = Album.objects.get()
         sentinel = os.path.join(self.media_root, "sentinel.txt")
         with open(sentinel, "w") as handle:
@@ -108,7 +113,7 @@ class ArchiveExtractionTests(MediaTestCase):
             "ok.jpg": make_image_bytes(),
         })
 
-        self.client.post(reverse("upload"), {"name": "Tar", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         album = Album.objects.get()
         self.assertEqual(album.file_count, 1)
@@ -118,7 +123,7 @@ class ArchiveExtractionTests(MediaTestCase):
     def test_tar_member_with_absolute_path_stays_inside(self):
         archive = make_tar_upload("abs.tar", {"/tmp/rcw-evil.jpg": make_image_bytes()}, mode="w")
 
-        self.client.post(reverse("upload"), {"name": "Abs", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         self.assertFalse(os.path.exists("/tmp/rcw-evil.jpg"))
         self.assertEqual(self._files_outside_albums(), [])
@@ -136,7 +141,7 @@ class ArchiveExtractionTests(MediaTestCase):
             tar.addfile(info, io.BytesIO(data))
         archive = SimpleUploadedFile("lien.tar", buffer.getvalue())
 
-        self.client.post(reverse("upload"), {"name": "Lien", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         album = Album.objects.get()
         self.assertEqual(os.listdir(album.old_path), ["ok.jpg"])
@@ -147,7 +152,7 @@ class ArchiveExtractionTests(MediaTestCase):
             "../evil2.jpg": make_image_bytes(),
         })
 
-        self.client.post(reverse("upload"), {"name": "Zip", "compressed_file": archive})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "compressed_file": archive})
 
         self.assertFalse(os.path.exists("/tmp/rcw-evil.jpg"))
         self.assertEqual(self._files_outside_albums(), [])
