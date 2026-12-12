@@ -22,8 +22,8 @@ Le système MUST NOT épingler une version de dépendance affectée par une fail
 - **THEN** aucune vulnérabilité n'est remontée
 
 ### Requirement: Pas de dépendance inutilisée
-Le système MUST NOT déclarer de dépendance qui n'est importée nulle part dans le code applicatif.
+Le système MUST NOT déclarer de dépendance inutilisée : chaque paquet est importé par le code, ou chargé par la configuration (moteur de base de données) ou le déploiement (serveur WSGI).
 
 #### Scenario: Revue des requirements
-- **WHEN** on cherche l'import de chaque paquet de `requirements.txt` dans le code
-- **THEN** chaque paquet est importé au moins une fois
+- **WHEN** on cherche l'usage de chaque paquet de `requirements.txt` et `requirements-production.txt`
+- **THEN** chaque paquet est importé par le code, ou référencé par `settings.py`, `gunicorn.conf.py` ou les fichiers systemd
