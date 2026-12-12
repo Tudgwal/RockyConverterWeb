@@ -1,10 +1,10 @@
-# Spec Delta
+# google-drive-export Specification
 
 ## Purpose
 
 Permettre au propriétaire d'un album converti de l'envoyer dans le dossier Google Drive commun de la troupe, fixé en configuration, avec son propre compte et son propre quota Drive.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Dossier commun configuré
 Le système SHALL exporter les albums dans le dossier Drive dont l'ID vient de `GOOGLE_DRIVE_EXPORT_FOLDER_ID`. Le système MUST NOT écrire ailleurs dans le Drive de l'utilisateur.
@@ -44,6 +44,10 @@ Le système SHALL proposer « Exporter vers Drive » sur un album au statut `com
 - **THEN** la colonne Statut affiche l'état de l'export et une barre de progression
 - **AND** la colonne Actions ne contient que des boutons de taille homogène
 
+#### Scenario: Album non converti ou sans date de séance
+- **WHEN** un album n'est pas au statut `completed`, ou n'a pas de date de séance
+- **THEN** le bouton « Exporter vers Drive » n'est pas affiché
+
 ### Requirement: Arborescence d'une séance
 Le système SHALL créer dans chaque dossier de séance les sous-dossiers `Toutes les photos`, `Exclues` et `Selection`, et dans `Selection` les sous-dossiers `Insta` et `Facebook`. Les images exportées MUST aller dans `Toutes les photos`. Le système SHALL enregistrer l'ID de chaque sous-dossier comme celui des dossiers d'année et de séance.
 
@@ -61,10 +65,6 @@ Le système SHALL créer dans chaque dossier de séance les sous-dossiers `Toute
 - **WHEN** le dossier `Toutes les photos` enregistré a été supprimé dans Drive
 - **THEN** l'export le recrée dans le même dossier de séance
 
-#### Scenario: Album non converti ou sans date de séance
-- **WHEN** un album n'est pas au statut `completed`, ou n'a pas de date de séance
-- **THEN** le bouton « Exporter vers Drive » n'est pas affiché
-
 ### Requirement: Dossiers partagés entre membres
 Le système SHALL enregistrer en base l'ID de chaque dossier d'année et de séance qu'il crée dans le Drive, et MUST réutiliser cet ID pour tout export suivant, quel que soit le membre. Le système MUST NOT chercher un dossier par son nom.
 
@@ -79,15 +79,15 @@ Le système SHALL enregistrer en base l'ID de chaque dossier d'année et de séa
 - **THEN** l'export recrée ce dossier et enregistre son nouvel ID
 
 ### Requirement: Dossier d'année choisi par l'utilisateur
-Quand l'année d'une séance n'est pas encore enregistrée, le système SHALL demander à l'utilisateur, avant de mettre l'export en file, soit de créer le dossier d'année, soit de coller l'URL d'un dossier d'année existant. Le système MUST extraire l'ID d'une URL de dossier `drive.google.com` et MUST refuser toute autre URL.
+Quand l'année d'une séance n'est pas encore enregistrée, le système SHALL demander à l'utilisateur dans une fenêtre, avant de mettre l'export en file, soit de créer le dossier d'année, soit de coller l'URL d'un dossier d'année existant. Le système MUST extraire l'ID d'une URL de dossier `drive.google.com` et MUST refuser toute autre URL.
 
 #### Scenario: Année inconnue, dossier à créer
-- **WHEN** un utilisateur exporte le premier album de 2026 et choisit « Il n'existe pas »
+- **WHEN** un utilisateur exporte le premier album de 2026 et choisit « Non : le créer dans le dossier commun »
 - **THEN** l'export crée `2026` dans le dossier commun
 - **AND** l'ID de `2026` est enregistré pour toute la troupe
 
 #### Scenario: Année inconnue, dossier existant
-- **WHEN** l'utilisateur choisit « Il existe déjà » et colle `https://drive.google.com/drive/folders/1AbC`
+- **WHEN** l'utilisateur choisit « Oui : je colle son URL » et colle `https://drive.google.com/drive/folders/1AbC`
 - **THEN** l'ID `1AbC` est enregistré comme dossier de 2026
 - **AND** l'export écrit dans ce dossier
 
