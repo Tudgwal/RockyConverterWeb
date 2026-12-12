@@ -16,8 +16,8 @@ Le système SHALL exporter les albums dans le dossier Drive dont l'ID vient de `
 ### Requirement: Accès au dossier commun
 Le système SHALL écrire dans le dossier commun avec le seul compte Google lié de l'utilisateur, sans étape de sélection du dossier. Quand Drive refuse l'accès au dossier, le système MUST passer l'export en `error` avec un message explicite.
 
-#### Scenario: Premier export sans sélection
-- **WHEN** un utilisateur ayant lié son compte Google clique sur « Exporter vers Drive » pour la première fois
+#### Scenario: Premier export sans sélection du dossier commun
+- **WHEN** un utilisateur ayant lié son compte Google clique sur « Exporter vers Drive » pour la première fois, l'année de la séance étant connue
 - **THEN** l'export est mis en file sans autre étape
 
 #### Scenario: Accès au dossier perdu
@@ -52,9 +52,36 @@ Le système SHALL enregistrer en base l'ID de chaque dossier d'année et de séa
 - **THEN** les images de B arrivent dans le même dossier `2026/2026-02-14/`
 - **AND** aucun second dossier `2026` ou `2026-02-14` n'est créé
 
-#### Scenario: Dossier supprimé à la main
+#### Scenario: Dossier de séance supprimé à la main
 - **WHEN** le dossier enregistré pour une séance a été supprimé dans Drive
 - **THEN** l'export recrée ce dossier et enregistre son nouvel ID
+
+### Requirement: Dossier d'année choisi par l'utilisateur
+Quand l'année d'une séance n'est pas encore enregistrée, le système SHALL demander à l'utilisateur, avant de mettre l'export en file, soit de créer le dossier d'année, soit de coller l'URL d'un dossier d'année existant. Le système MUST extraire l'ID d'une URL de dossier `drive.google.com` et MUST refuser toute autre URL.
+
+#### Scenario: Année inconnue, dossier à créer
+- **WHEN** un utilisateur exporte le premier album de 2026 et choisit « Il n'existe pas »
+- **THEN** l'export crée `2026` dans le dossier commun
+- **AND** l'ID de `2026` est enregistré pour toute la troupe
+
+#### Scenario: Année inconnue, dossier existant
+- **WHEN** l'utilisateur choisit « Il existe déjà » et colle `https://drive.google.com/drive/folders/1AbC`
+- **THEN** l'ID `1AbC` est enregistré comme dossier de 2026
+- **AND** l'export écrit dans ce dossier
+
+#### Scenario: URL invalide
+- **WHEN** l'utilisateur colle une URL qui n'est pas un lien de dossier Drive
+- **THEN** l'export n'est pas mis en file
+- **AND** un message demande l'URL d'un dossier Google Drive
+
+#### Scenario: Année déjà connue
+- **WHEN** l'année 2026 est enregistrée
+- **THEN** l'export est mis en file sans question
+
+#### Scenario: Dossier d'année introuvable
+- **WHEN** Drive répond 404 sur l'ID enregistré pour 2026
+- **THEN** l'export passe en `error`
+- **AND** l'année 2026 est retirée du registre, et la question sera reposée au prochain export
 
 ### Requirement: Stockage de l'utilisateur
 Le système SHALL créer les fichiers exportés avec le compte Google de l'utilisateur qui exporte, pour qu'ils comptent dans son quota Drive.

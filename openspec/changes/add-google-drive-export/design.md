@@ -60,11 +60,18 @@ Générale/
 
 Fait vérifié par test (spike 2, 2026-12-12) : avec `drive.file`, un compte ne **voit** pas un dossier créé via l'application par un autre compte (`files.list` vide), mais il **écrit** dedans par son ID (création de sous-dossier et de fichier : HTTP 200).
 
-L'application ne cherche donc jamais un dossier par son nom. Elle garde les ID dans un modèle `DriveFolder(path unique, drive_id, created_by, created_at)`, où `path` vaut `2026` ou `2026/2026-02-14` :
+L'application ne peut donc pas savoir si un dossier existe dans le Drive : elle ne cherche jamais un dossier par son nom. Elle garde les ID dans un modèle `DriveFolder(path unique, drive_id, created_by, created_at)`, où `path` vaut `2026` ou `2026/2026-02-14`.
 
-1. Si `path` est connu, l'export écrit dans `drive_id`.
-2. Sinon, il crée le dossier dans son parent et enregistre l'ID.
-3. Si Drive répond 404 sur un ID connu (dossier supprimé à la main), l'export recrée le dossier et met à jour l'ID.
+**Dossier d'année : l'utilisateur tranche, une fois par année.**
+
+1. Si l'année est connue en base, l'export l'utilise sans rien demander.
+2. Sinon, la demande d'export affiche : « Le dossier 2026 n'est pas encore connu. » avec deux choix :
+   - « Il n'existe pas » : l'export crée `2026` dans le dossier commun et enregistre son ID ;
+   - « Il existe déjà » : l'utilisateur colle l'URL du dossier ; le serveur en extrait l'ID et l'enregistre.
+3. Formats d'URL acceptés : `…/drive/folders/<ID>`, `…/drive/u/<n>/folders/<ID>`, `…?id=<ID>` sur `drive.google.com`. Toute autre URL est refusée avec un message.
+4. L'application ne peut pas vérifier le nom du dossier collé. Si Drive répond 404 sur l'ID d'année, l'export passe en `error`, l'entrée est supprimée du registre et la question est reposée au prochain export.
+
+**Dossier de séance : création automatique.** S'il n'est pas en base, l'export le crée dans le dossier d'année et enregistre son ID. S'il répond 404, l'export le recrée et met à jour l'ID. Un dossier de séance créé à la main n'est pas détecté : l'application en crée un second du même nom.
 
 Un seul worker traite les exports, un par un : pas de création concurrente du même dossier. Renommer un dossier dans Drive ne casse rien, l'ID ne change pas.
 
