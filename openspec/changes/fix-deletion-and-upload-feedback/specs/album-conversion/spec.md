@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+Garder le worker de conversion en marche quand un album disparaît de la base pendant son traitement.
+
 ## ADDED Requirements
 
 ### Requirement: Album supprimé pendant le traitement

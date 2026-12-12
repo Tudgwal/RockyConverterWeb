@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+Empêcher qu'une suppression efface les fichiers d'un album pendant que le worker les convertit.
+
 ## ADDED Requirements
 
 ### Requirement: Suppression refusée pendant la conversion

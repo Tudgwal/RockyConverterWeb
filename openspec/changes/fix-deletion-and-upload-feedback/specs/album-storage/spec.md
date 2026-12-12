@@ -1,5 +1,9 @@
 # Spec Delta
 
+## Purpose
+
+Montrer à l'utilisateur le vrai résultat de son upload, succès ou erreur, au lieu d'un succès annoncé d'office.
+
 ## ADDED Requirements
 
 ### Requirement: Résultat réel de l'upload
