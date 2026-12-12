@@ -17,7 +17,7 @@ class OwnershipTests(MediaTestCase):
         self.alice = self.create_user("alice")
         self.bob = self.create_user("bob")
         self.login(self.alice)
-        self.client.post(reverse("upload"), {"name": "Album d'Alice", "photos": [make_upload("a.jpg")]})
+        self.client.post(reverse("upload"), {"session_date": "2026-02-14", "photos": [make_upload("a.jpg")]})
         self.album = Album.objects.get()
         self.login(self.bob)
 
@@ -96,7 +96,7 @@ class StreamingDownloadTests(MediaTestCase):
         super().setUp()
         self.login(self.create_user())
         self.client.post(reverse("upload"), {
-            "name": "Gros album",
+            "session_date": "2026-02-14",
             "photos": [make_upload(f"{i}.jpg") for i in range(3)],
         })
         self.album = Album.objects.get()

@@ -69,12 +69,13 @@ def index(request):
 
 def _create_album_from_upload(request, form):
     """Crée l'album et écrit ses fichiers. Retourne (message de succès, None) ou (None, liste d'erreurs)."""
-    album_name = form.cleaned_data['name']
+    session_date = form.cleaned_data['session_date']
+    album_name = session_date.isoformat()
     photos = request.FILES.getlist('photos')
     compressed_file = form.cleaned_data.get('compressed_file')
 
     # Le dossier dérive de l'id : créer l'album avant d'écrire les fichiers
-    album = Album.objects.create(name=album_name, owner=request.user)
+    album = Album.objects.create(name=album_name, session_date=session_date, owner=request.user)
     album.old_path = album_storage_dir(album.id)
     album.save(update_fields=['old_path'])
 

@@ -26,7 +26,7 @@ Le système SHALL écrire dans le dossier commun avec le seul compte Google lié
 - **AND** la page affiche « Vous n'avez plus accès au dossier de la troupe »
 
 ### Requirement: Export d'un album converti
-Le système SHALL proposer « Exporter vers Drive » sur un album au statut `completed` dont le propriétaire a lié un compte Google. L'export MUST être exécuté par le worker `run_jobs`, pas par le processus web.
+Le système SHALL proposer « Exporter vers Drive » sur un album au statut `completed`, doté d'une date de séance, dont le propriétaire a lié un compte Google et qui n'a pas déjà été exporté avec succès. L'export MUST être exécuté par le worker `run_jobs`, pas par le processus web.
 
 #### Scenario: Demande d'export
 - **WHEN** le propriétaire d'un album converti clique sur « Exporter vers Drive »
@@ -34,13 +34,27 @@ Le système SHALL proposer « Exporter vers Drive » sur un album au statut `com
 - **AND** la page affiche sa progression jusqu'à `completed`
 
 #### Scenario: Contenu exporté
-- **WHEN** l'export d'un album se termine
-- **THEN** le dossier commun contient un sous-dossier `<nom de l'album> (<date de conversion>)`
-- **AND** ce sous-dossier contient toutes les images converties
+- **WHEN** l'export d'un album de la séance du 2026-02-14 se termine
+- **THEN** le dossier commun contient `2026/2026-02-14/`
+- **AND** ce dossier contient toutes les images converties de l'album
+- **AND** la page affiche un lien vers ce dossier à la place du bouton
 
-#### Scenario: Album non converti
-- **WHEN** un album n'est pas au statut `completed`
+#### Scenario: Album non converti ou sans date de séance
+- **WHEN** un album n'est pas au statut `completed`, ou n'a pas de date de séance
 - **THEN** le bouton « Exporter vers Drive » n'est pas affiché
+
+### Requirement: Dossiers partagés entre membres
+Le système SHALL enregistrer en base l'ID de chaque dossier d'année et de séance qu'il crée dans le Drive, et MUST réutiliser cet ID pour tout export suivant, quel que soit le membre. Le système MUST NOT chercher un dossier par son nom.
+
+#### Scenario: Deuxième membre sur la même séance
+- **WHEN** le membre A a exporté un album du 2026-02-14
+- **AND** le membre B exporte ensuite un album du 2026-02-14
+- **THEN** les images de B arrivent dans le même dossier `2026/2026-02-14/`
+- **AND** aucun second dossier `2026` ou `2026-02-14` n'est créé
+
+#### Scenario: Dossier supprimé à la main
+- **WHEN** le dossier enregistré pour une séance a été supprimé dans Drive
+- **THEN** l'export recrée ce dossier et enregistre son nouvel ID
 
 ### Requirement: Stockage de l'utilisateur
 Le système SHALL créer les fichiers exportés avec le compte Google de l'utilisateur qui exporte, pour qu'ils comptent dans son quota Drive.

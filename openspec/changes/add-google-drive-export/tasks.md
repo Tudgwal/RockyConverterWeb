@@ -3,6 +3,7 @@
 ## 1. Spike : écriture dans le dossier commun (bloquant)
 
 - [x] 1.1 Dans un projet Google Cloud de test, avec un token `drive.file` d'un compte membre : appeler `files.create` avec `parents=[<id du dossier commun>]`, avant et après sélection dans le Picker. Vérif : fait le 2026-12-12. HTTP 200 dès avant le Picker ; `owners` = le membre, donc son quota.
+- [x] 1.3 Spike 2 : un membre B retrouve-t-il un sous-dossier créé via l'app par A ? Vérif : fait le 2026-12-12. `files.list` vide pour B ; création de sous-dossier et de fichier par ID : HTTP 200. D'où le registre `DriveFolder`.
 - [x] 1.2 Retirer le Picker de `design.md`, `proposal.md` et des specs, garder les plans de secours. Vérif : plus aucune mention de `GOOGLE_PICKER_API_KEY` ni de `folder_authorized_at` hors plans de secours.
 
 ## 2. Prérequis Google (mainteneur, hors code)
@@ -26,8 +27,9 @@
 
 ## 5. Export
 
-- [ ] 5.1 Champs d'export sur `Album` + migration. Vérif : `migrate` OK sur une copie de la base.
-- [ ] 5.2 Client Drive : sous-dossier d'album dans le dossier commun, upload résumable. Vérif : tests avec l'API Drive simulée.
+- [x] 5.0 Date de séance à l'upload (`session_date`, migration 0015), utilisée comme nom d'album. Vérif : tests `test_session_date`, format invalide refusé.
+- [ ] 5.1 Champs d'export sur `Album`, modèle `DriveFolder` + migration. Vérif : `migrate` OK sur une copie de la base.
+- [ ] 5.2 Client Drive : dossiers `<année>/<date>` via le registre `DriveFolder` (recréation sur 404), upload résumable. Vérif : tests avec l'API Drive simulée, dont deux membres sur la même séance.
 - [ ] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
 - [ ] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
 - [ ] 5.5 Bouton, progression et lien vers le sous-dossier Drive dans `index.html`. Vérif : test manuel bout en bout avec deux vrais comptes Google en dev.

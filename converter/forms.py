@@ -18,14 +18,15 @@ class MultipleFileField(forms.FileField):
         return result
 
 class AlbumUploadForm(forms.ModelForm):
-    # Champ pour le nom de l'album
-    name = forms.CharField(
-        max_length=255,
-        widget=forms.TextInput(attrs={
+    # Date de la séance (YYYY-MM-DD) : sert de nom à l'album et de dossier dans le Drive
+    session_date = forms.DateField(
+        input_formats=['%Y-%m-%d'],
+        widget=forms.DateInput(format='%Y-%m-%d', attrs={
+            'type': 'date',
             'class': 'form-control',
-            'placeholder': 'Nom de l\'album'
         }),
-        label='Nom de l\'album'
+        label='Date de la séance',
+        error_messages={'invalid': 'Date invalide : format attendu AAAA-MM-JJ.'},
     )
     
     # Champ pour télécharger plusieurs fichiers images
@@ -50,7 +51,7 @@ class AlbumUploadForm(forms.ModelForm):
     
     class Meta:
         model = Album
-        fields = ['name']
+        fields = ['session_date']
     
     def clean(self):
         cleaned_data = super().clean()

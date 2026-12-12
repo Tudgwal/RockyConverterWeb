@@ -40,20 +40,37 @@ Fait **vérifié par test** (spike du 2026-12-12, tâche 1.1), non documenté pa
 
 ### Dossier commun fixé par ID
 
-`GOOGLE_DRIVE_EXPORT_FOLDER_ID` (`.env`) contient l'ID du dossier commun. Chaque export crée dedans un sous-dossier, possédé par l'utilisateur qui exporte :
+`GOOGLE_DRIVE_EXPORT_FOLDER_ID` (`.env`) contient l'ID du dossier commun (« Générale »). Les exports sont rangés par année, puis par date de séance :
 
 ```
-<dossier commun de la troupe>/
-└── <nom de l'album> (<date de conversion>)/
-    ├── photo1.jpg
-    └── ...
+Générale/
+└── 2026/
+    └── 2026-02-14/
+        ├── P1760451.JPG   (exporté par le membre A)
+        └── IMG_0042.JPG   (exporté par le membre B)
 ```
 
-Un nouvel export du même album crée un nouveau sous-dossier : aucun écrasement.
+- La date de séance est saisie à l'upload, au format `YYYY-MM-DD` ; elle remplace le nom libre de l'album.
+- Deux membres qui exportent la même séance écrivent dans le même dossier de séance.
+- Chaque fichier reste possédé par le membre qui l'exporte, donc compté dans son quota.
+- Les albums créés avant le champ date n'ont pas de date de séance : ils ne sont pas exportables.
+- Un album exporté avec succès ne se réexporte pas : le bouton est remplacé par le lien vers le dossier. Un export en erreur peut être relancé.
+
+### Registre des dossiers Drive en base
+
+Fait vérifié par test (spike 2, 2026-12-12) : avec `drive.file`, un compte ne **voit** pas un dossier créé via l'application par un autre compte (`files.list` vide), mais il **écrit** dedans par son ID (création de sous-dossier et de fichier : HTTP 200).
+
+L'application ne cherche donc jamais un dossier par son nom. Elle garde les ID dans un modèle `DriveFolder(path unique, drive_id, created_by, created_at)`, où `path` vaut `2026` ou `2026/2026-02-14` :
+
+1. Si `path` est connu, l'export écrit dans `drive_id`.
+2. Sinon, il crée le dossier dans son parent et enregistre l'ID.
+3. Si Drive répond 404 sur un ID connu (dossier supprimé à la main), l'export recrée le dossier et met à jour l'ID.
+
+Un seul worker traite les exports, un par un : pas de création concurrente du même dossier. Renommer un dossier dans Drive ne casse rien, l'ID ne change pas.
 
 ### Écriture directe dans le dossier commun, sans Picker
 
-L'export crée le sous-dossier d'album avec `parents=[GOOGLE_DRIVE_EXPORT_FOLDER_ID]`, puis les images dedans. Le sous-dossier est créé par l'application, donc couvert par `drive.file`. Aucune étape de sélection du dossier n'est demandée à l'utilisateur, et aucune clé API ni page côté navigateur n'est nécessaire.
+L'export crée ou réutilise les dossiers d'année et de séance sous `GOOGLE_DRIVE_EXPORT_FOLDER_ID` (voir le registre ci-dessus), puis envoie les images dans le dossier de séance. Aucune étape de sélection du dossier n'est demandée à l'utilisateur, et aucune clé API ni page côté navigateur n'est nécessaire.
 
 Si Drive refuse l'accès au dossier commun (403/404), l'export passe en `error` avec « Vous n'avez plus accès au dossier de la troupe ».
 
@@ -91,6 +108,8 @@ Type « External ». Passer en « In production » (bouton « Publish app ») d�
 
 - Le propriétaire du dossier commun peut retirer le partage d'un membre : son export échoue en 403/404. Message : « Vous n'avez plus accès au dossier de la troupe. »
 - L'écriture directe repose sur un comportement Drive non documenté (voir « Plans de secours »).
+- Deux membres qui exportent des photos de même nom pour la même séance : Drive garde les deux fichiers sous le même nom. Acceptable ; pas de renommage.
+- Le registre `DriveFolder` vit dans la base de l'application : la perdre fait recréer des dossiers d'année et de séance en double. Il est sauvegardé avec `db.sqlite3`.
 - Quota Drive plein chez le membre qui exporte : l'export passe en `error` avec un message explicite.
 - Sans vérification de marque, l'écran de consentement n'affiche que le domaine de l'application, sans nom ni logo (support.google.com/cloud/answer/15549049). Pas d'écran « app non vérifiée » avec des scopes non sensibles. Acceptable pour une troupe ; vérification de marque possible plus tard.
 - Perte de `GOOGLE_TOKEN_ENCRYPTION_KEY` : tous les utilisateurs doivent relier leur compte. Sauvegarder la clé avec le `.env`.
@@ -105,4 +124,4 @@ Type « External ». Passer en « In production » (bouton « Publish app ») d�
 
 ## Open Questions
 
-- Exporter les images une par une (choix actuel) ou un seul ZIP dans Drive ?
+Aucune. Les images sont exportées une par une, sans ZIP.

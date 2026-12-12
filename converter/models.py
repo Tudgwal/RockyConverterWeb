@@ -10,7 +10,10 @@ class Album(models.Model):
         ('error', 'Erreur'),
     ]
     
+    # Nouveaux albums : la date de séance au format YYYY-MM-DD. Anciens albums : nom libre.
     name = models.CharField(max_length=255)
+    # Date de la séance photographiée ; nulle pour les albums créés avant ce champ.
+    session_date = models.DateField(null=True, blank=True)
     # Nul pour les albums créés avant l'ajout de la notion de propriétaire.
     owner = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='albums')
     # Dossier de l'album sur disque. Nouveaux albums : MEDIA_ROOT/albums/<id>.
