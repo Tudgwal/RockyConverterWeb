@@ -39,14 +39,18 @@ class FakeDrive:
         self.ids = (f"ID{n}" for n in itertools.count(1))
         self.folders = {COMMON_FOLDER: ("Générale", None)}
         self.files = []
-        self.missing = set()     # ID de dossiers supprimés à la main : 404
+        self.uploaded_by = []    # adresse du compte de chaque fichier envoyé
+        self.missing = set()    # ID de dossiers supprimés à la main : 404
         self.forbidden = set()   # ID de dossiers sans accès : 403
         self.upload_error = None
         self.refresh_error = False
+        self.full = set()        # adresses des comptes dont le Drive est plein
+        self.account = None
 
     def __call__(self, account):
         if self.refresh_error:
             raise RefreshError("invalid_grant: Token has been expired or revoked.")
+        self.account = account
         return self
 
     def _check_parent(self, parent_id):
@@ -68,8 +72,11 @@ class FakeDrive:
     def upload(self, path, parent_id):
         if self.upload_error:
             raise self.upload_error
+        if self.account.google_email in self.full:
+            raise http_error(403, "storageQuotaExceeded")
         self._check_parent(parent_id)
         self.files.append((path.rsplit("/", 1)[-1], parent_id))
+        self.uploaded_by.append(self.account.google_email)
         return next(self.ids)
 
     def children(self, parent_id):
@@ -87,15 +94,15 @@ class DriveExportTestCase(MediaTestCase):
         super().setUp()
         self.user = self.create_user(google_allowed=True)
         self.login(self.user)
-        self.link(self.user)
+        self.account = self.add_account("troupe-a@example.com", primary=True)
         self.drive = FakeDrive()
         patcher = mock.patch.object(drive_export, "DriveClient", self.drive)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def link(self, user):
-        GoogleAccount.objects.create(user=user, google_email=f"{user.username}@example.com",
-                                     refresh_token_encrypted=google_account.encrypt_token("refresh"))
+    def add_account(self, email, primary=False):
+        return GoogleAccount.objects.create(google_email=email, is_primary=primary,
+                                            refresh_token_encrypted=google_account.encrypt_token("refresh"))
 
     def converted_album(self, date="2026-02-14", count=2):
         self.client.post(reverse("upload"), {
@@ -107,11 +114,12 @@ class DriveExportTestCase(MediaTestCase):
         self.assertEqual(album.conversion_status, "completed")
         return album
 
-    def queue_export(self, album, create_year=False):
-        Album.objects.filter(id=album.id).update(export_status="queued", export_create_year=create_year)
+    def queue_export(self, album, create_year=False, account=None):
+        Album.objects.filter(id=album.id).update(export_status="queued", export_create_year=create_year,
+                                                 export_account=account or self.account)
 
-    def export(self, album, create_year=False):
-        self.queue_export(album, create_year)
+    def export(self, album, create_year=False, account=None):
+        self.queue_export(album, create_year, account)
         run_pending_jobs()
         album.refresh_from_db()
         return album
@@ -204,7 +212,6 @@ class WorkerExportTests(DriveExportTestCase):
         self.known_year()
         first = self.export(self.converted_album())
         bob = self.create_user("bob", google_allowed=True)
-        self.link(bob)
         self.login(bob)
         second = self.export(self.converted_album())
 
@@ -243,26 +250,90 @@ class WorkerExportTests(DriveExportTestCase):
         album = self.export(self.converted_album(), create_year=True)
         self.assertEqual(album.export_error, drive_export.NO_ACCESS_MESSAGE)
 
-    def test_quota_exceeded(self):
+    def test_quota_exceeded_with_single_account(self):
         self.known_year()
-        self.drive.upload_error = http_error(403, "storageQuotaExceeded")
+        self.drive.full.add("troupe-a@example.com")
         album = self.export(self.converted_album())
+        self.assertEqual(album.export_status, "error")
         self.assertEqual(album.export_error, drive_export.QUOTA_MESSAGE)
 
-    def test_revoked_token_unlinks_account(self):
+    def test_full_drive_falls_back_to_other_account(self):
+        self.known_year()
+        other = self.add_account("troupe-b@example.com")
+        self.drive.full.add("troupe-a@example.com")
+
+        album = self.export(self.converted_album(count=3))
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(self.drive.uploaded_by, ["troupe-b@example.com"] * 3)
+        photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        self.assertEqual({parent for _name, parent in self.drive.files}, {photos})
+        self.assertEqual(album.export_account, other)
+        self.assertContains(self.client.get(reverse("index")), "avec troupe-b@example.com")
+
+    def test_fallback_mid_export_keeps_sent_files(self):
+        self.known_year()
+        self.add_account("troupe-b@example.com")
+        real_upload = self.drive.upload
+
+        def fill_after_first(path, parent_id):
+            result = real_upload(path, parent_id)
+            self.drive.full.add("troupe-a@example.com")
+            return result
+
+        self.drive.upload = fill_after_first
+        album = self.export(self.converted_album(count=3))
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(self.drive.uploaded_by,
+                         ["troupe-a@example.com", "troupe-b@example.com", "troupe-b@example.com"])
+
+    def test_fallback_starts_with_primary(self):
+        self.known_year()
+        c = self.add_account("troupe-c@example.com")
+        self.add_account("troupe-b@example.com")
+        self.drive.full.add("troupe-c@example.com")
+
+        album = self.export(self.converted_album(), account=c)
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(set(self.drive.uploaded_by), {"troupe-a@example.com"})
+
+    def test_all_accounts_full(self):
+        self.known_year()
+        self.add_account("troupe-b@example.com")
+        self.drive.full.update({"troupe-a@example.com", "troupe-b@example.com"})
+        album = self.export(self.converted_album())
+        self.assertEqual(album.export_status, "error")
+        self.assertEqual(album.export_error, drive_export.QUOTA_MESSAGE)
+
+    def test_revoked_token_keeps_account(self):
         self.known_year()
         self.drive.refresh_error = True
         album = self.export(self.converted_album())
 
-        self.assertEqual(album.export_error, drive_export.RELINK_MESSAGE)
-        self.assertFalse(GoogleAccount.objects.filter(user=self.user).exists())
+        self.assertEqual(album.export_error, drive_export.RELINK_MESSAGE.format(email="troupe-a@example.com"))
+        self.assertTrue(GoogleAccount.objects.filter(id=self.account.id).exists())
 
-    def test_account_unlinked_before_export(self):
+    def test_no_account_left_before_export(self):
         self.known_year()
         album = self.converted_album()
+        self.queue_export(album)
         GoogleAccount.objects.all().delete()
-        album = self.export(album)
-        self.assertEqual(album.export_error, drive_export.RELINK_MESSAGE)
+        run_pending_jobs()
+        album.refresh_from_db()
+        self.assertEqual(album.export_error, drive_export.NO_ACCOUNT_MESSAGE)
+
+    def test_deleted_chosen_account_uses_primary(self):
+        self.known_year()
+        b = self.add_account("troupe-b@example.com")
+        album = self.converted_album()
+        self.queue_export(album, account=b)
+        b.delete()
+        run_pending_jobs()
+        album.refresh_from_db()
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(set(self.drive.uploaded_by), {"troupe-a@example.com"})
 
     def test_album_deleted_during_export_stops_quietly(self):
         self.known_year()
@@ -343,14 +414,51 @@ class ExportViewTests(DriveExportTestCase):
         album.refresh_from_db()
         self.assertEqual(album.export_status, "completed")
 
-    def test_requires_linked_account(self):
+    def test_requires_a_troupe_account(self):
         self.known_year()
         album = self.converted_album()
         GoogleAccount.objects.all().delete()
+        self.assertNotContains(self.client.get(reverse("index")), "Exporter vers Drive")
         response = self.post_export(album)
         album.refresh_from_db()
         self.assertEqual(album.export_status, "none")
-        self.assertIn("Connectez d'abord votre compte Google.", self.messages_of(response))
+        self.assertIn("Aucun compte Google de la troupe n'est relié : prévenez un administrateur.",
+                      self.messages_of(response))
+
+    def test_single_account_is_used_without_choice(self):
+        self.known_year()
+        album = self.converted_album()
+        self.post_export(album)
+        album.refresh_from_db()
+        self.assertEqual(album.export_account, self.account)
+
+    def test_chosen_account_is_recorded(self):
+        self.known_year()
+        b = self.add_account("troupe-b@example.com")
+        album = self.converted_album()
+        self.post_export(album, account_id=b.id)
+        album.refresh_from_db()
+        self.assertEqual(album.export_status, "queued")
+        self.assertEqual(album.export_account, b)
+
+    def test_unknown_account_is_refused(self):
+        self.known_year()
+        album = self.converted_album()
+        response = self.post_export(album, account_id=999)
+        album.refresh_from_db()
+        self.assertEqual(album.export_status, "none")
+        self.assertIn("Compte Google inconnu.", self.messages_of(response))
+
+    def test_index_offers_both_accounts_primary_checked(self):
+        self.known_year()
+        b = self.add_account("troupe-b@example.com")
+        self.converted_album()
+        response = self.client.get(reverse("index"))
+        self.assertContains(response, 'openExportDialog(this)')
+        self.assertContains(response, 'data-year-unknown="false"')
+        self.assertContains(response, f'name="account_id" value="{self.account.id}" checked')
+        self.assertContains(response, f'name="account_id" value="{b.id}" ')
+        self.assertContains(response, "troupe-a@example.com <em>(prioritaire)</em>")
 
     def test_requires_converted_album_with_date(self):
         self.known_year()
@@ -390,11 +498,13 @@ class ExportViewTests(DriveExportTestCase):
         self.converted_album()
         response = self.client.get(reverse("index"))
         # Année inconnue : le bouton ouvre la fenêtre de question
-        self.assertContains(response, 'data-year-unknown="2026"')
-        self.assertContains(response, 'id="year-dialog"')
+        self.assertContains(response, 'data-year-unknown="true"')
+        self.assertContains(response, 'id="export-dialog"')
+        # Année connue et un seul compte : export direct, sans fenêtre
         self.known_year()
         response = self.client.get(reverse("index"))
-        self.assertNotContains(response, "data-year-unknown")
+        self.assertNotContains(response, "openExportDialog(this)")
+        self.assertNotContains(response, 'name="account_id"')
         self.assertContains(response, "Exporter vers Drive")
 
     def test_index_links_to_exported_folder(self):

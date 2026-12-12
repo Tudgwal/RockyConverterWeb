@@ -1,8 +1,8 @@
-"""Vues de liaison du compte Google (export Drive uniquement, pas de connexion au site)."""
+"""Comptes Google de la troupe (reliés par le staff depuis l'admin) et demande d'export Drive."""
 import logging
 
-import requests
 from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 SESSION_STATE = 'google_oauth_state'
 SESSION_VERIFIER = 'google_oauth_code_verifier'
+ADMIN_LIST = 'admin:converter_googleaccount_changelist'
 
 
 def _require_enabled():
@@ -24,27 +25,21 @@ def _require_enabled():
         raise Http404("Export Google Drive non configuré")
 
 
-def _require_allowed(request):
-    if not google_account.google_allowed(request.user):
-        raise PermissionDenied("Export Google Drive non autorisé pour ce compte")
-
-
-@approved_user_required
+@staff_member_required
 def connect(request):
     _require_enabled()
-    _require_allowed(request)
     flow = google_account.build_flow()
     # offline + consent : Google renvoie un refresh token à chaque liaison
-    authorization_url, state = flow.authorization_url(access_type='offline', prompt='consent')
+    # select_account : choisir explicitement le compte de la troupe à relier
+    authorization_url, state = flow.authorization_url(access_type='offline', prompt='consent select_account')
     request.session[SESSION_STATE] = state
     request.session[SESSION_VERIFIER] = flow.code_verifier
     return redirect(authorization_url)
 
 
-@approved_user_required
+@staff_member_required
 def callback(request):
     _require_enabled()
-    _require_allowed(request)
     expected_state = request.session.pop(SESSION_STATE, None)
     code_verifier = request.session.pop(SESSION_VERIFIER, None)
     if not expected_state or request.GET.get('state') != expected_state:
@@ -52,7 +47,7 @@ def callback(request):
 
     if request.GET.get('error') or not request.GET.get('code'):
         messages.info(request, 'Liaison Google annulée.')
-        return redirect('index')
+        return redirect(ADMIN_LIST)
 
     flow = google_account.build_flow(state=expected_state, code_verifier=code_verifier)
     try:
@@ -60,64 +55,46 @@ def callback(request):
     except Exception as error:
         logger.warning("Échec de l'échange du code OAuth Google : %s", type(error).__name__)
         messages.error(request, 'La liaison avec Google a échoué. Réessayez.')
-        return redirect('index')
+        return redirect(ADMIN_LIST)
 
     credentials = flow.credentials
-    if not credentials.refresh_token:
-        messages.error(request, 'Google n\'a pas fourni d\'autorisation durable. Réessayez la liaison.')
-        return redirect('index')
-
     email = google_account.email_from_id_token(credentials.id_token)
-    GoogleAccount.objects.update_or_create(
-        user=request.user,
-        defaults={
-            'google_email': email,
-            'refresh_token_encrypted': google_account.encrypt_token(credentials.refresh_token),
-        },
+    if not credentials.refresh_token or not email:
+        messages.error(request, 'Google n\'a pas fourni d\'autorisation durable. Réessayez la liaison.')
+        return redirect(ADMIN_LIST)
+
+    account, _created = GoogleAccount.objects.update_or_create(
+        google_email=email,
+        defaults={'refresh_token_encrypted': google_account.encrypt_token(credentials.refresh_token)},
     )
-    messages.success(request, f'Compte Google {email} lié.')
-    return redirect('index')
-
-
-@require_POST
-@approved_user_required
-def disconnect(request):
-    account = GoogleAccount.objects.filter(user=request.user).first()
-    if account is None:
-        return redirect('index')
-
-    try:
-        token = google_account.decrypt_token(account.refresh_token_encrypted)
-        response = requests.post(google_account.REVOKE_URL, data={'token': token}, timeout=10)
-        revoked = response.status_code == 200
-    except Exception as error:
-        logger.warning("Révocation du token Google impossible : %s", type(error).__name__)
-        revoked = False
-
-    account.delete()
-    if revoked:
-        messages.success(request, 'Compte Google déconnecté.')
-    else:
-        messages.info(request, 'Compte Google déconnecté ici. Pour retirer aussi l\'accès côté Google : '
-                               'myaccount.google.com/connections.')
-    return redirect('index')
+    if not GoogleAccount.objects.filter(is_primary=True).exists():
+        account.make_primary()
+    messages.success(request, f'Compte Google {email} relié.')
+    return redirect(ADMIN_LIST)
 
 
 @require_POST
 @approved_user_required
 def export(request):
-    """Met un album converti dans la file d'export Drive.
+    """Met un album converti dans la file d'export Drive, avec le compte de la troupe choisi.
 
     Si le dossier de l'année n'est pas encore connu, l'utilisateur doit dire s'il faut le créer
     ou donner l'URL du dossier existant : l'application ne peut pas le voir (scope drive.file).
     """
     if not drive_export_enabled():
         raise Http404("Export Google Drive non configuré")
-    _require_allowed(request)
+    if not google_account.google_allowed(request.user):
+        raise PermissionDenied("Export Google Drive non autorisé pour ce compte")
     album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'), owner=request.user)
 
-    if not GoogleAccount.objects.filter(user=request.user).exists():
-        messages.error(request, 'Connectez d\'abord votre compte Google.')
+    accounts = GoogleAccount.objects.all()
+    if not accounts.exists():
+        messages.error(request, 'Aucun compte Google de la troupe n\'est relié : prévenez un administrateur.')
+        return redirect('index')
+    account_id = request.POST.get('account_id')
+    account = accounts.filter(id=account_id).first() if account_id else accounts.first()
+    if account is None:
+        messages.error(request, 'Compte Google inconnu.')
         return redirect('index')
     if album.conversion_status != 'completed' or not album.session_date:
         messages.error(request, 'Seul un album converti, avec une date de séance, peut être exporté.')
@@ -144,6 +121,7 @@ def export(request):
             return redirect('index')
 
     Album.objects.filter(id=album.id).update(
-        export_status='queued', export_progress=0, export_error='', export_create_year=create_year)
-    messages.success(request, f'Export de "{album.name}" vers Google Drive ajouté à la file.')
+        export_status='queued', export_progress=0, export_error='', export_create_year=create_year,
+        export_account=account)
+    messages.success(request, f'Export de "{album.name}" vers Google Drive ({account.google_email}) ajouté à la file.')
     return redirect('index')

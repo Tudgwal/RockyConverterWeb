@@ -44,6 +44,9 @@ class Album(models.Model):
     export_error = models.CharField(max_length=255, blank=True, default='')
     # L'utilisateur a choisi « le dossier de l'année n'existe pas » : le worker peut le créer
     export_create_year = models.BooleanField(default=False)
+    # Compte de la troupe choisi à l'export, puis celui réellement utilisé (bascule si Drive plein)
+    export_account = models.ForeignKey('GoogleAccount', on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
 
     def __str__(self):
         return self.name
@@ -68,15 +71,30 @@ class DriveFolder(models.Model):
         return f"{self.path} → {self.drive_id}"
 
 class GoogleAccount(models.Model):
-    """Compte Google lié à un utilisateur, utilisé uniquement pour l'export Drive."""
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='google_account')
-    google_email = models.CharField(max_length=254, blank=True)
+    """Compte Google de la troupe, relié par un administrateur, utilisé pour l'export Drive."""
+    google_email = models.CharField(max_length=254, unique=True, verbose_name='Adresse Google')
     # Refresh token chiffré par Fernet (GOOGLE_TOKEN_ENCRYPTION_KEY) : jamais en clair en base.
     refresh_token_encrypted = models.TextField()
-    linked_at = models.DateTimeField(auto_now=True)
+    linked_at = models.DateTimeField(auto_now=True, verbose_name='Relié le')
+    # Présélectionné à l'export, et premier essayé quand le Drive du compte choisi est plein
+    is_primary = models.BooleanField(default=False, verbose_name='Prioritaire')
+
+    class Meta:
+        verbose_name = 'Compte Google de la troupe'
+        verbose_name_plural = 'Comptes Google de la troupe'
+        ordering = ['-is_primary', 'google_email']
+        constraints = [
+            models.UniqueConstraint(fields=['is_primary'], condition=models.Q(is_primary=True),
+                                    name='single_primary_google_account'),
+        ]
 
     def __str__(self):
-        return f"{self.user.username} → {self.google_email}"
+        return self.google_email
+
+    def make_primary(self):
+        GoogleAccount.objects.exclude(pk=self.pk).update(is_primary=False)
+        GoogleAccount.objects.filter(pk=self.pk).update(is_primary=True)
+        self.is_primary = True
 
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)

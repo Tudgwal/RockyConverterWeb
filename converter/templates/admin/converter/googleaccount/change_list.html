@@ -1,0 +1,14 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+    <li><a href="{% url 'google_connect' %}" class="addlink">Relier un compte Google</a></li>
+{% endblock %}
+
+{% block content %}
+    {{ block.super }}
+    <p class="help" style="clear: both; margin-top: 1em;">
+        Pour relier un compte de la troupe : « Relier un compte Google », choisir ce compte chez Google, accepter l'écran de consentement.
+        Chaque compte doit pouvoir modifier le dossier Drive commun.
+        Le compte prioritaire est présélectionné à l'export, et sert en premier de secours quand le Drive d'un autre compte est plein.
+    </p>
+{% endblock %}

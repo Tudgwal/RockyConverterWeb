@@ -6,6 +6,7 @@
     </div>
 {% elif album.export_status == 'completed' %}
     <div class="drive-status drive-done">☁️ Exporté sur Drive</div>
+    {% if album.export_account %}<small class="conversion-date">avec {{ album.export_account.google_email }}</small>{% endif %}
 {% elif album.export_status == 'error' %}
     <div class="drive-status status-error">⚠️ Export Drive en erreur</div>
     <small class="conversion-date">{{ album.export_error }}</small>
