@@ -4,18 +4,23 @@ from django.contrib.auth.models import User
 class Album(models.Model):
     CONVERSION_STATUS_CHOICES = [
         ('pending', 'En attente'),
+        ('queued', 'Dans la file de conversion'),
         ('converting', 'En cours de conversion'),
         ('completed', 'Converti'),
         ('error', 'Erreur'),
     ]
     
     name = models.CharField(max_length=255)
+    # Nul pour les albums créés avant l'ajout de la notion de propriétaire.
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='albums')
+    # Dossier de l'album sur disque. Nouveaux albums : MEDIA_ROOT/albums/<id>.
     old_path = models.CharField(max_length=255, default="~/pics/old/") 
     new_path = models.CharField(max_length=255, null=True, blank=True)
     date = models.DateTimeField(auto_now_add=True)
     file_count = models.IntegerField(default=0)
     conversion_date = models.DateTimeField(null=True, blank=True)
     conversion_status = models.CharField(max_length=20, choices=CONVERSION_STATUS_CHOICES, default='pending')
+    conversion_error = models.CharField(max_length=255, blank=True, default='')
     
     # Champs pour le suivi de progression
     conversion_progress = models.IntegerField(default=0)  # Pourcentage de progression (0-100)

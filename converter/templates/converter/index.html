@@ -290,15 +290,18 @@
                                 {% if album.conversion_date %}
                                     <small class="conversion-date">{{ album.conversion_date|date:"d/m/Y H:i" }}</small>
                                 {% endif %}
-                            {% elif album.conversion_status == 'converting' %}
-                                <div class="status-converting">🔄 En cours de conversion</div>
-                                <div class="progress-container" id="progress-container-{{ album.id }}" style="display: block;">
+                            {% elif album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
+                                <div class="status-converting" id="status-label-{{ album.id }}">{% if album.conversion_status == 'queued' %}⏳ Dans la file de conversion{% else %}🔄 En cours de conversion{% endif %}</div>
+                                <div class="progress-container" id="progress-container-{{ album.id }}" style="display: {% if album.conversion_status == 'converting' %}block{% else %}none{% endif %};">
                                     <div class="progress-bar" id="progress-bar-{{ album.id }}" style="width: {{ album.conversion_progress }}%;">
                                         {{ album.conversion_progress }}%
                                     </div>
                                 </div>
                             {% elif album.conversion_status == 'error' %}
                                 <span class="status-error">❌ Erreur de conversion</span>
+                                {% if album.conversion_error %}
+                                    <small class="conversion-date">{{ album.conversion_error }}</small>
+                                {% endif %}
                             {% else %}
                                 <span class="status-pending">⏳ En attente</span>
                             {% endif %}
@@ -306,7 +309,7 @@
                         <td>
                             {% if album.conversion_status == 'pending' %}
                                 <button onclick="convertAlbum('{{ album.id }}')" class="btn-convert">🔄 Convertir</button>
-                            {% elif album.conversion_status == 'converting' %}
+                            {% elif album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
                                 <span class="btn-disabled">🔄 Conversion en cours...</span>
                             {% elif album.conversion_status == 'completed' %}
                                 <span class="btn-disabled">✅ Converti</span>
@@ -355,14 +358,9 @@
             albumInput.value = albumId;
             form.appendChild(albumInput);
             
-            // Ajouter au DOM et soumettre
+            // Ajouter au DOM et soumettre : le serveur met l'album en file puis recharge l'accueil
             document.body.appendChild(form);
             form.submit();
-            
-            // Forcer le rafraîchissement de la page après un court délai
-            setTimeout(() => {
-                window.location.reload();
-            }, 2000);
         }
         
         function startProgressMonitoring(albumId) {
@@ -391,6 +389,10 @@
                     
                     if (data.status === 'converting') {
                         // Afficher la barre de progression
+                        const statusLabel = document.getElementById(`status-label-${albumId}`);
+                        if (statusLabel) {
+                            statusLabel.textContent = '🔄 En cours de conversion';
+                        }
                         if (progressContainer) {
                             progressContainer.style.display = 'block';
                             progressBar.style.width = `${data.progress}%`;
@@ -415,7 +417,7 @@
         // Démarrer le monitoring pour les albums déjà en cours de conversion au chargement de la page
         document.addEventListener('DOMContentLoaded', function() {
             {% for album in latest_album_list %}
-                {% if album.conversion_status == 'converting' %}
+                {% if album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
                     startProgressMonitoring('{{ album.id }}');
                 {% endif %}
             {% endfor %}

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from converter.models import Album
+from converter.storage import remove_album_dir
 
 
 class Command(BaseCommand):
@@ -70,9 +71,9 @@ class Command(BaseCommand):
             
             if not dry_run:
                 try:
-                    # Supprimer le dossier physique
+                    # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
                     if os.path.exists(album.old_path):
-                        shutil.rmtree(album.old_path)
+                        remove_album_dir(album.old_path)
                         self.stdout.write(f'    ✓ Dossier supprimé: {album.old_path}')
                     
                     # Supprimer l'enregistrement de la base de données

@@ -42,6 +42,6 @@ Aucune : `openspec/specs/` est vide.
 ## Impact
 
 - Code : `converter/views/converter.py`, `converter/models.py`, `converter/urls.py`, nouveau `converter/jobs.py`, nouvelle commande `run_jobs`.
-- Base : migration ajoutant `Album.owner` (nullable) et `Album.storage_dir`. Les albums existants gardent leur `old_path`.
+- Base : migration ajoutant `Album.owner` (nullable) et le statut `queued`. Les albums existants gardent leur `old_path`.
 - Déploiement : nouveau service systemd `rockyconverter-worker.service` ; `install.sh` et `uninstall.sh` à mettre à jour.
 - UX : un utilisateur ne voit plus que ses albums. Les albums existants sans propriétaire restent visibles pour les comptes staff seulement.
