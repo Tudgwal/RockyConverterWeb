@@ -361,19 +361,28 @@
             
             // Gestionnaire de fin d'upload
             xhr.addEventListener('load', function() {
-                if (xhr.status === 200 || xhr.status === 302) {
-                    updateProgress(100);
-                    updateStatus('✅ Album créé avec succès!', 'success');
-                    
-                    // Redirection après succès
-                    setTimeout(() => {
-                        window.location.href = "{% url 'index' %}";
-                    }, 1500);
-                } else {
-                    updateStatus('❌ Erreur lors de l\'upload', 'error');
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = '🚀 Créer l\'album';
+                // Le serveur répond en JSON : {success, redirect} ou {success: false, errors}
+                let data = null;
+                try {
+                    data = JSON.parse(xhr.responseText);
+                } catch (err) {
+                    data = null;
                 }
+
+                if (data && data.success) {
+                    updateProgress(100);
+                    updateStatus('✅ Album créé, redirection...', 'success');
+                    // Le message de succès détaillé s'affiche sur l'accueil
+                    window.location.href = data.redirect;
+                    return;
+                }
+
+                const errors = (data && data.errors && data.errors.length)
+                    ? data.errors
+                    : [`Erreur lors de l'upload (code ${xhr.status})`];
+                updateStatus('❌ ' + errors.join(' — '), 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = '🚀 Créer l\'album';
             });
             
             // Gestionnaire d'erreur
@@ -386,6 +395,7 @@
             // Envoyer la requête
             xhr.open('POST', this.action);
             xhr.setRequestHeader('X-CSRFToken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.send(formData);
         });
 

@@ -15,6 +15,18 @@ logger = logging.getLogger(__name__)
 
 INTERRUPTED_MESSAGE = "Conversion interrompue (arrêt du worker). Relancez la conversion."
 
+
+class AlbumDeleted(Exception):
+    """L'album a été supprimé de la base pendant son traitement."""
+
+
+def _update_album(album, **fields):
+    """Met à jour l'album en base sans save() : lève AlbumDeleted s'il n'existe plus."""
+    if not Album.objects.filter(id=album.id).update(**fields):
+        raise AlbumDeleted(album.id)
+    for name, value in fields.items():
+        setattr(album, name, value)
+
 IMAGE_PATTERNS = ['*.jpg', '*.jpeg', '*.png', '*.tiff', '*.bmp', '*.webp',
                   '*.JPG', '*.JPEG', '*.PNG', '*.TIFF', '*.BMP', '*.WEBP']
 
@@ -67,10 +79,8 @@ def resize_images_with_pillow(input_dir, output_dir, album=None):
 
         progress = ((i + 1) * 100) // total_files
         if album:
-            album.conversion_progress = progress
-            album.current_file_index = i + 1
-            album.current_file_name = current_name
-            album.save(update_fields=['conversion_progress', 'current_file_index', 'current_file_name'])
+            _update_album(album, conversion_progress=progress,
+                          current_file_index=i + 1, current_file_name=current_name)
         logger.info("Progression: %s%% (%s/%s) - %s", progress, i + 1, total_files, current_name)
 
         # Libérer la mémoire régulièrement
@@ -100,18 +110,24 @@ def convert_album(album):
 
         remove_album_dir(source_dir)
         os.rename(output_dir, source_dir)
-        album.conversion_status = 'completed'
-        album.conversion_date = timezone.now()
-        album.conversion_progress = 100
-        album.conversion_error = ''
-        album.save()
+        output_dir = None
+        _update_album(album, conversion_status='completed', conversion_date=timezone.now(),
+                      conversion_progress=100, conversion_error='')
+    except AlbumDeleted:
+        logger.info("Album %s supprimé pendant sa conversion : abandon", album.id)
+        _remove_temp_dir(output_dir)
     except Exception as error:
         logger.error("Erreur lors de la conversion de l'album %s: %s", album.id, error)
-        if output_dir and os.path.exists(output_dir):
-            shutil.rmtree(output_dir, ignore_errors=True)
-        album.conversion_status = 'error'
-        album.conversion_error = str(error)[:255]
-        album.save()
+        _remove_temp_dir(output_dir)
+        try:
+            _update_album(album, conversion_status='error', conversion_error=str(error)[:255])
+        except AlbumDeleted:
+            logger.info("Album %s supprimé pendant sa conversion : abandon", album.id)
+
+
+def _remove_temp_dir(path):
+    if path and os.path.exists(path):
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def recover_interrupted_jobs():
