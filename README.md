@@ -280,7 +280,9 @@ Le worker doit tourner avec le même utilisateur que le service web : il écrit 
 
 ### 4. Export Google Drive (optionnel)
 
-Chaque membre lie son compte Google (uniquement pour l'export, pas pour se connecter au site) et envoie ses albums convertis dans le dossier commun de la troupe, avec **son propre quota Drive**. Rangement : `<dossier commun>/<année>/<date de séance>/`.
+Chaque membre lie son compte Google (uniquement pour l'export, pas pour se connecter au site) et envoie ses albums convertis dans le dossier commun de la troupe, avec **son propre quota Drive**. Rangement : `<dossier commun>/<année>/<date de séance>/`, qui contient `Toutes les photos/` (les photos exportées), `Exclues/` et `Selection/` (avec `Insta/` et `Facebook/`).
+
+L'export est réservé aux utilisateurs autorisés : dans l'admin Django, **Converter → User profiles**, cocher « Export Google Drive autorisé » (ou action « Autoriser l'export Google Drive »). C'est distinct de l'approbation du compte.
 
 Sans les variables `GOOGLE_*`, les boutons Google n'apparaissent pas.
 

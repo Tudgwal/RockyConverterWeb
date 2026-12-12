@@ -81,6 +81,8 @@ class GoogleAccount(models.Model):
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     approved = models.BooleanField(default=False)
-    
+    # Liaison Google et export Drive : autorisation donnée à part par un administrateur
+    google_allowed = models.BooleanField(default=False, verbose_name='Export Google Drive autorisé')
+
     def __str__(self):
         return f"{self.user.username} - {'Approuvé' if self.approved else 'En attente'}"

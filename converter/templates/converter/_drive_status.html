@@ -1,0 +1,12 @@
+{# État de l'export Drive d'un album, dans la colonne Statut. Contexte : album. #}
+{% if album.export_status == 'queued' or album.export_status == 'exporting' %}
+    <div class="status-converting drive-status" id="export-label-{{ album.id }}">☁️ {% if album.export_status == 'exporting' %}Export Drive en cours{% else %}Dans la file d'export Drive{% endif %}</div>
+    <div class="progress-container" id="export-progress-{{ album.id }}">
+        <div class="progress-bar progress-drive" id="export-bar-{{ album.id }}" style="width: {{ album.export_progress }}%;">{{ album.export_progress }}%</div>
+    </div>
+{% elif album.export_status == 'completed' %}
+    <div class="drive-status drive-done">☁️ Exporté sur Drive</div>
+{% elif album.export_status == 'error' %}
+    <div class="drive-status status-error">⚠️ Export Drive en erreur</div>
+    <small class="conversion-date">{{ album.export_error }}</small>
+{% endif %}

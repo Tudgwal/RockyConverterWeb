@@ -67,7 +67,7 @@ class DisabledTests(MediaTestCase):
 class GoogleLinkTests(MediaTestCase):
     def setUp(self):
         super().setUp()
-        self.user = self.create_user()
+        self.user = self.create_user(google_allowed=True)
         self.login(self.user)
 
     def _start(self, flow):
@@ -204,6 +204,24 @@ class GoogleLinkTests(MediaTestCase):
         self.login(self.create_user("bob", approved=False))
         response = self._start(fake_flow())
         self.assertRedirects(response, reverse("login"), fetch_redirect_response=False)
+
+    def test_user_without_google_permission_cannot_link(self):
+        self.login(self.create_user("bob"))
+        response = self.client.get(reverse("index"))
+        self.assertNotContains(response, "Connecter mon compte Google")
+        self.assertContains(response, "demandez l'accès à un administrateur")
+        self.assertEqual(self._start(fake_flow()).status_code, 403)
+        self.assertEqual(self.client.get(reverse("google_callback"), {"state": "s", "code": "c"}).status_code, 403)
+
+    def test_disconnect_still_works_after_permission_removed(self):
+        GoogleAccount.objects.create(user=self.user, google_email="membre@example.com",
+                                     refresh_token_encrypted=google_account.encrypt_token(REFRESH_TOKEN))
+        self.user.userprofile.google_allowed = False
+        self.user.userprofile.save()
+        self.assertContains(self.client.get(reverse("index")), "Déconnecter Google")
+        with mock.patch.object(google_link.requests, "post", return_value=mock.Mock(status_code=200)):
+            self.client.post(reverse("google_disconnect"))
+        self.assertFalse(GoogleAccount.objects.filter(user=self.user).exists())
 
     def test_email_from_id_token(self):
         self.assertEqual(google_account.email_from_id_token(fake_id_token("a@b.fr")), "a@b.fr")

@@ -36,8 +36,30 @@ Le système SHALL proposer « Exporter vers Drive » sur un album au statut `com
 #### Scenario: Contenu exporté
 - **WHEN** l'export d'un album de la séance du 2026-02-14 se termine
 - **THEN** le dossier commun contient `2026/2026-02-14/`
-- **AND** ce dossier contient toutes les images converties de l'album
-- **AND** la page affiche un lien vers ce dossier à la place du bouton
+- **AND** le sous-dossier `Toutes les photos` contient toutes les images converties de l'album
+- **AND** la page affiche un lien vers le dossier `2026-02-14` à la place du bouton
+
+#### Scenario: Progression affichée dans le statut
+- **WHEN** un export est en file ou en cours
+- **THEN** la colonne Statut affiche l'état de l'export et une barre de progression
+- **AND** la colonne Actions ne contient que des boutons de taille homogène
+
+### Requirement: Arborescence d'une séance
+Le système SHALL créer dans chaque dossier de séance les sous-dossiers `Toutes les photos`, `Exclues` et `Selection`, et dans `Selection` les sous-dossiers `Insta` et `Facebook`. Les images exportées MUST aller dans `Toutes les photos`. Le système SHALL enregistrer l'ID de chaque sous-dossier comme celui des dossiers d'année et de séance.
+
+#### Scenario: Premier export d'une séance
+- **WHEN** le premier export de la séance du 2026-02-14 se termine
+- **THEN** `2026-02-14/` contient `Toutes les photos/`, `Exclues/` et `Selection/`
+- **AND** `Selection/` contient `Insta/` et `Facebook/`
+- **AND** les images sont dans `Toutes les photos/`
+
+#### Scenario: Dossier de séance créé avant l'arborescence
+- **WHEN** un dossier de séance enregistré n'a pas encore ses sous-dossiers
+- **THEN** l'export suivant les crée dans ce dossier, sans recréer le dossier de séance
+
+#### Scenario: Sous-dossier « Toutes les photos » supprimé à la main
+- **WHEN** le dossier `Toutes les photos` enregistré a été supprimé dans Drive
+- **THEN** l'export le recrée dans le même dossier de séance
 
 #### Scenario: Album non converti ou sans date de séance
 - **WHEN** un album n'est pas au statut `completed`, ou n'a pas de date de séance

@@ -3,6 +3,7 @@ import logging
 
 import requests
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
@@ -23,9 +24,15 @@ def _require_enabled():
         raise Http404("Export Google Drive non configuré")
 
 
+def _require_allowed(request):
+    if not google_account.google_allowed(request.user):
+        raise PermissionDenied("Export Google Drive non autorisé pour ce compte")
+
+
 @approved_user_required
 def connect(request):
     _require_enabled()
+    _require_allowed(request)
     flow = google_account.build_flow()
     # offline + consent : Google renvoie un refresh token à chaque liaison
     authorization_url, state = flow.authorization_url(access_type='offline', prompt='consent')
@@ -37,6 +44,7 @@ def connect(request):
 @approved_user_required
 def callback(request):
     _require_enabled()
+    _require_allowed(request)
     expected_state = request.session.pop(SESSION_STATE, None)
     code_verifier = request.session.pop(SESSION_VERIFIER, None)
     if not expected_state or request.GET.get('state') != expected_state:
@@ -105,6 +113,7 @@ def export(request):
     """
     if not drive_export_enabled():
         raise Http404("Export Google Drive non configuré")
+    _require_allowed(request)
     album = get_object_or_404(albums_for(request.user), id=request.POST.get('album_id'), owner=request.user)
 
     if not GoogleAccount.objects.filter(user=request.user).exists():

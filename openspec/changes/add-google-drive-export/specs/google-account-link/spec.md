@@ -7,7 +7,7 @@ Permettre à un utilisateur approuvé de lier son compte Google à son compte de
 ## ADDED Requirements
 
 ### Requirement: Liaison par OAuth 2.0
-Le système SHALL permettre à un utilisateur approuvé de lier un compte Google via le flux OAuth 2.0 de Google, avec les seuls scopes `openid`, `email` et `drive.file`.
+Le système SHALL permettre à un utilisateur approuvé et autorisé de lier un compte Google via le flux OAuth 2.0 de Google, avec les seuls scopes `openid`, `email` et `drive.file`.
 
 #### Scenario: Première liaison
 - **WHEN** un utilisateur approuvé clique sur « Connecter mon compte Google » et accepte l'écran de consentement
@@ -22,6 +22,25 @@ Le système SHALL permettre à un utilisateur approuvé de lier un compte Google
 #### Scenario: Paramètre state invalide
 - **WHEN** le callback OAuth reçoit un `state` qui ne correspond pas à la session
 - **THEN** le système refuse la liaison avec une erreur 400
+
+### Requirement: Autorisation par un administrateur
+Le système SHALL réserver la liaison Google et l'export Drive aux utilisateurs dont le profil porte l'autorisation « Export Google Drive », donnée par un administrateur dans l'admin Django. L'autorisation MUST être distincte de l'approbation du compte.
+
+#### Scenario: Utilisateur approuvé sans autorisation Google
+- **WHEN** un utilisateur approuvé sans autorisation Google ouvre l'accueil
+- **THEN** le bouton « Connecter mon compte Google » n'est pas affiché
+- **AND** un texte indique de demander l'accès à un administrateur
+- **AND** les URL de liaison et d'export renvoient une erreur 403
+
+#### Scenario: Autorisation retirée
+- **WHEN** un administrateur retire l'autorisation d'un utilisateur dont le compte Google est lié
+- **THEN** le bouton « Exporter vers Drive » disparaît
+- **AND** un export déjà en file de cet utilisateur passe en erreur
+- **AND** l'utilisateur peut encore délier son compte Google
+
+#### Scenario: Comptes déjà liés lors de la mise en place
+- **WHEN** la migration qui ajoute l'autorisation s'applique
+- **THEN** les utilisateurs qui ont déjà un compte Google lié reçoivent l'autorisation
 
 ### Requirement: Token chiffré au repos
 Le système MUST stocker le refresh token Google chiffré en base, et MUST NOT l'écrire en clair dans la base ou les journaux.

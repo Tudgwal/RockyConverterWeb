@@ -1,4 +1,5 @@
-"""Export d'un album converti vers le dossier Drive commun : <dossier commun>/<année>/<date de séance>/.
+"""Export d'un album converti vers le dossier Drive commun :
+<dossier commun>/<année>/<date de séance>/Toutes les photos/.
 
 Exécuté par le worker `run_jobs`. Les ID des dossiers créés sont gardés dans `DriveFolder`
 (voir design.md : avec drive.file, un compte ne voit pas les dossiers créés par un autre).
@@ -29,6 +30,11 @@ RELINK_MESSAGE = 'Reconnectez votre compte Google.'
 NO_ACCESS_MESSAGE = 'Vous n\'avez plus accès au dossier de la troupe.'
 QUOTA_MESSAGE = 'Espace Drive insuffisant sur votre compte Google.'
 INTERRUPTED_MESSAGE = 'Export interrompu (arrêt du worker). Relancez l\'export.'
+NOT_ALLOWED_MESSAGE = 'Export Google Drive non autorisé pour votre compte : demandez l\'accès à un administrateur.'
+
+# Arborescence d'un dossier de séance, parents avant enfants. Les photos vont dans PHOTOS_FOLDER.
+PHOTOS_FOLDER = 'Toutes les photos'
+SESSION_TREE = [PHOTOS_FOLDER, 'Exclues', 'Selection', 'Selection/Insta', 'Selection/Facebook']
 
 DRIVE_HOSTS = {'drive.google.com'}
 DRIVE_FOLDER_PATH = re.compile(r'^/drive/(?:u/\d+/)?folders/([A-Za-z0-9_-]{10,})/?$')
@@ -120,12 +126,18 @@ def _year_folder(client, album):
     return drive_id
 
 
+def _session_path(album):
+    return f'{album.session_year}/{album.session_date.isoformat()}'
+
+
 def _session_folder(client, album, recreate=False):
     year = album.session_year
-    path = f'{year}/{album.session_date.isoformat()}'
+    path = _session_path(album)
     entry = DriveFolder.objects.filter(path=path).first()
     if entry and not recreate:
         return entry.drive_id
+    # Nouveau dossier de séance : ses anciens sous-dossiers enregistrés n'existent plus
+    DriveFolder.objects.filter(path__startswith=f'{path}/').delete()
     year_id = _year_folder(client, album)
     try:
         drive_id = client.create_folder(album.session_date.isoformat(), year_id)
@@ -139,6 +151,41 @@ def _session_folder(client, album, recreate=False):
         raise
     DriveFolder.objects.update_or_create(path=path, defaults={'drive_id': drive_id, 'created_by': album.owner})
     return drive_id
+
+
+def _create_session_tree(client, album, session_id):
+    """Crée les sous-dossiers de séance pas encore enregistrés. Retourne l'ID de « Toutes les photos »."""
+    session_path = _session_path(album)
+    ids = {'': session_id}
+    for relative in SESSION_TREE:
+        path = f'{session_path}/{relative}'
+        entry = DriveFolder.objects.filter(path=path).first()
+        if entry is None:
+            parent, _, name = relative.rpartition('/')
+            entry, _created = DriveFolder.objects.update_or_create(
+                path=path,
+                defaults={'drive_id': client.create_folder(name, ids[parent]), 'created_by': album.owner})
+        ids[relative] = entry.drive_id
+    return ids[PHOTOS_FOLDER]
+
+
+def _photos_folder(client, album, recreate=False):
+    """ID du dossier « Toutes les photos » de la séance, créé avec l'arborescence au besoin."""
+    path = f'{_session_path(album)}/{PHOTOS_FOLDER}'
+    if recreate:
+        DriveFolder.objects.filter(path=path).delete()
+    entry = DriveFolder.objects.filter(path=path).first()
+    if entry:
+        return entry.drive_id
+    session_id = _session_folder(client, album)
+    try:
+        return _create_session_tree(client, album, session_id)
+    except HttpError as error:
+        if _status(error) != 404:
+            raise
+        # Dossier de séance supprimé à la main : on le recrée avec son arborescence
+        session_id = _session_folder(client, album, recreate=True)
+        return _create_session_tree(client, album, session_id)
 
 
 def _album_files(album):
@@ -160,21 +207,24 @@ def export_album(album, make_client=None):
         account = GoogleAccount.objects.filter(user=album.owner).first()
         if account is None:
             raise ExportError(RELINK_MESSAGE)
+        if not google_account.google_allowed(album.owner):
+            raise ExportError(NOT_ALLOWED_MESSAGE)
         files = _album_files(album)
         client = make_client(account)
-        session_id = _session_folder(client, album)
+        photos_id = _photos_folder(client, album)
 
         for index, path in enumerate(files):
             try:
-                client.upload(path, session_id)
+                client.upload(path, photos_id)
             except HttpError as error:
                 if _status(error) != 404:
                     raise
-                # Dossier de séance supprimé à la main : on le recrée une fois
-                session_id = _session_folder(client, album, recreate=True)
-                client.upload(path, session_id)
+                # Dossier supprimé à la main : on le recrée une fois
+                photos_id = _photos_folder(client, album, recreate=True)
+                client.upload(path, photos_id)
             _update_album(album, export_progress=((index + 1) * 100) // len(files))
 
+        session_id = DriveFolder.objects.get(path=_session_path(album)).drive_id
         _update_album(album, export_status='completed', export_progress=100,
                       export_folder_url=folder_url(session_id), export_error='')
     except AlbumDeleted:

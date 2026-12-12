@@ -34,7 +34,9 @@
 - [x] 5.3 Traitement des exports dans `run_jobs`, avec reprise au démarrage. Vérif : test d'une itération worker.
 - [x] 5.4 Gestion des erreurs : `invalid_grant`, quota plein, 403/404 sur le dossier commun. Vérif : tests dédiés.
 - [x] 5.5 Bouton, question sur l'année (fenêtre), progression et lien vers le dossier Drive dans `index.html`, accueil responsive. Vérif : export réel en dev le 2026-12-12 (un compte) ; fenêtre et affichage mobile 375 px vérifiés. Cas « deux membres sur la même séance » couvert par les tests uniquement : jugé improbable par le mainteneur.
-- [ ] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth, « Publish app ». Vérif : un export réel en prod.
+- [x] 5.6 Déploiement : dépendances, migrations 0014 à 0016, variables `GOOGLE_*` sur le serveur, URI de prod dans le client OAuth, « Publish app ». Vérif : services redémarrés en prod le 2026-12-12.
+- [x] 5.7 Retours du mainteneur : bouton d'export à la taille des autres, progression dans la colonne Statut ; arborescence de séance (`Toutes les photos`, `Exclues`, `Selection/Insta`, `Selection/Facebook`) ; autorisation « Export Google Drive » donnée dans l'admin (migration 0017, accordée aux comptes déjà liés). Vérif : 114 tests ; affichage bureau et mobile vérifié en dev.
+- [ ] 5.8 Déploiement de 5.7 et export réel en prod. Vérif : arborescence visible dans Drive.
 
 ## 6. Documentation
 
