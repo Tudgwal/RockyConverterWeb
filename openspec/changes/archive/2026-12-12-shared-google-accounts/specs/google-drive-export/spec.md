@@ -35,6 +35,25 @@ Quand Drive refuse un fichier faute d'espace sur le compte utilisé, le système
 
 ## MODIFIED Requirements
 
+### Requirement: Dossier commun configuré
+Le système SHALL exporter les albums dans le dossier Drive dont l'ID vient de `GOOGLE_DRIVE_EXPORT_FOLDER_ID`. Le système MUST NOT écrire ailleurs dans le Drive des comptes de la troupe.
+
+#### Scenario: Variable absente
+- **WHEN** `GOOGLE_DRIVE_EXPORT_FOLDER_ID` n'est pas configurée
+- **THEN** le bouton « Exporter vers Drive » n'est pas affiché
+
+### Requirement: Accès au dossier commun
+Le système SHALL écrire dans le dossier commun avec le compte de la troupe utilisé pour l'export, sans étape de sélection du dossier. Quand Drive refuse l'accès au dossier, le système MUST passer l'export en `error` avec un message explicite.
+
+#### Scenario: Premier export sans sélection du dossier commun
+- **WHEN** un membre autorisé clique sur « Exporter vers Drive » pour la première fois, l'année de la séance étant connue et un seul compte de la troupe étant relié
+- **THEN** l'export est mis en file sans autre étape
+
+#### Scenario: Accès au dossier perdu
+- **WHEN** Drive répond 403 ou 404 sur le dossier commun pendant un export
+- **THEN** l'export passe en `error`
+- **AND** la page affiche « Ce compte Google n'a pas accès au dossier de la troupe »
+
 ### Requirement: Export d'un album converti
 Le système SHALL proposer « Exporter vers Drive » sur un album au statut `completed`, doté d'une date de séance, dont le propriétaire est autorisé à exporter, quand au moins un compte de la troupe est relié et que l'album n'a pas déjà été exporté avec succès. L'export MUST être exécuté par le worker `run_jobs`, pas par le processus web.
 
