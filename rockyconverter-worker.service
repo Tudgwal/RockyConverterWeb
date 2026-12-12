@@ -1,0 +1,46 @@
+# Service systemd du worker de conversion de Rocky Converter Web
+# Fichier: /etc/systemd/system/rockyconverter-worker.service
+#
+# Le worker traite les conversions mises en file par l'application web.
+# Il doit tourner en plus du service web rockyconverter.
+#
+# Installation:
+# 1. Copier ce fichier vers /etc/systemd/system/rockyconverter-worker.service
+# 2. Modifier les chemins selon votre installation
+# 3. sudo systemctl daemon-reload
+# 4. sudo systemctl enable rockyconverter-worker
+# 5. sudo systemctl start rockyconverter-worker
+
+[Unit]
+Description=Rocky Converter Web - worker de conversion
+After=network.target
+
+[Service]
+Type=exec
+# Même utilisateur que le service web : il écrit dans media/
+User=www-data
+Group=www-data
+
+# Répertoire de travail (modifier selon votre installation)
+WorkingDirectory=/var/www/RockyConverterWeb
+
+Environment=PATH=/var/www/RockyConverterWeb/venv/bin
+Environment=DJANGO_SETTINGS_MODULE=RockyConverterWeb.settings
+Environment=PYTHONUNBUFFERED=1
+
+ExecStart=/var/www/RockyConverterWeb/venv/bin/python manage.py run_jobs
+
+# Redémarrage automatique : les conversions interrompues passent en erreur au redémarrage
+Restart=always
+RestartSec=5
+
+# Sécurité (optionnel)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/RockyConverterWeb/media
+# SQLite : le worker écrit dans la base (adapter si la base est ailleurs)
+ReadWritePaths=/var/www/RockyConverterWeb
+
+[Install]
+WantedBy=multi-user.target

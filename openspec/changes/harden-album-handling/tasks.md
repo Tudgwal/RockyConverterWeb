@@ -14,10 +14,10 @@
 
 ## 3. Worker de conversion
 
-- [ ] 3.1 Créer `converter/jobs.py` (conversion extraite des vues) et la commande `run_jobs`. Vérif : test qui lance une itération du worker sur un album `queued`.
-- [ ] 3.2 Remettre en `error` les albums `converting` au démarrage. Vérif : test dédié.
-- [ ] 3.3 La vue `convert` met en file et ne lance plus de thread. Vérif : `grep threading converter/` vide.
-- [ ] 3.4 Ajouter `rockyconverter-worker.service`, l'intégrer à `install.sh` et `uninstall.sh`. Vérif : `systemctl status rockyconverter-worker` actif sur le serveur.
+- [x] 3.1 Créer `converter/jobs.py` (conversion extraite des vues) et la commande `run_jobs`. Vérif : test qui lance une itération du worker sur un album `queued`.
+- [x] 3.2 Remettre en `error` les albums `converting` au démarrage. Vérif : test dédié.
+- [x] 3.3 La vue `convert` met en file et ne lance plus de thread. Vérif : test `NoThreadTests` (aucun `threading` dans `converter/`).
+- [ ] 3.4 Ajouter `rockyconverter-worker.service`, l'intégrer à `install.sh` et `uninstall.sh`. Vérif : `systemctl status rockyconverter-worker` actif sur le serveur. (Fichiers faits ; reste la vérification sur le serveur.)
 
 ## 4. Téléchargement
 
@@ -30,5 +30,5 @@
 
 ## 6. Ménage
 
-- [ ] 6.1 Supprimer `converter/views/converter_backup.py` et `converter/views/converter_clean.py`. Vérif : `python manage.py check` et tests verts.
+- [x] 6.1 Supprimer `converter/views/converter_backup.py` et `converter/views/converter_clean.py`. Vérif : `python manage.py check` et tests verts.
 - [ ] 6.2 Mettre à jour le README (worker, propriété des albums). Vérif : relecture.

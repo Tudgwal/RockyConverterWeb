@@ -274,7 +274,32 @@ EOF
     else
         echo "✅ Fichier de service systemd existant trouvé"
     fi
-    
+
+    # Créer le fichier de service du worker de conversion
+    echo "🔧 Création du service systemd du worker..."
+    cat > rockyconverter-worker.service << EOF
+[Unit]
+Description=Rocky Converter Web - worker de conversion
+After=network.target
+
+[Service]
+Type=exec
+User=$USER
+Group=$USER
+WorkingDirectory=$(pwd)
+Environment=PATH=$(pwd)/venv/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart=$(pwd)/venv/bin/python manage.py run_jobs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    echo "✅ Fichier de service du worker créé"
+    echo "   Pour l'installer : sudo cp rockyconverter-worker.service /etc/systemd/system/"
+    echo "   Pour l'activer : sudo systemctl enable --now rockyconverter-worker"
+
     echo "✅ Configuration de production terminée"
     echo ""
 fi
@@ -318,6 +343,12 @@ if [[ "$ENVIRONMENT" == "prod" ]]; then
     echo "   sudo systemctl enable rockyconverter"
     echo "   sudo systemctl start rockyconverter"
     echo "   sudo systemctl status rockyconverter"
+    echo ""
+    echo "   Worker de conversion (obligatoire : sans lui, les conversions restent en file) :"
+    echo "   sudo cp rockyconverter-worker.service /etc/systemd/system/"
+    echo "   sudo systemctl daemon-reload"
+    echo "   sudo systemctl enable --now rockyconverter-worker"
+    echo "   sudo systemctl status rockyconverter-worker"
     echo ""
     echo "4️⃣ Installer et configurer Nginx :"
     echo "   sudo apt install nginx"

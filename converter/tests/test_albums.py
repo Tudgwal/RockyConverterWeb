@@ -6,6 +6,7 @@ import zipfile
 from django.urls import reverse
 from PIL import Image
 
+from converter.jobs import run_pending_jobs
 from converter.models import Album
 
 from .helpers import (
@@ -80,10 +81,11 @@ class ConversionTests(MediaTestCase):
         })
         self.album = Album.objects.get()
 
-    def test_synchronous_conversion_resizes_to_1920x1080_jpeg(self):
+    def test_conversion_by_worker_resizes_to_1920x1080_jpeg(self):
         response = self.client.post(reverse("convert"), {"album_id": self.album.id})
-
         self.assertRedirects(response, reverse("index"))
+        run_pending_jobs()
+
         self.album.refresh_from_db()
         self.assertEqual(self.album.conversion_status, "completed")
         self.assertIsNotNone(self.album.conversion_date)
@@ -99,6 +101,7 @@ class ConversionTests(MediaTestCase):
 
     def test_conversion_progress_endpoint(self):
         self.client.post(reverse("convert"), {"album_id": self.album.id})
+        run_pending_jobs()
 
         response = self.client.get(reverse("conversion_progress", args=[self.album.id]))
 
@@ -112,9 +115,11 @@ class ConversionTests(MediaTestCase):
         self.album.save()
 
         self.client.post(reverse("convert"), {"album_id": self.album.id})
+        run_pending_jobs()
 
         self.album.refresh_from_db()
         self.assertEqual(self.album.conversion_status, "error")
+        self.assertIn("n'existe pas", self.album.conversion_error)
 
 
 class DownloadTests(MediaTestCase):
