@@ -42,7 +42,7 @@ def main():
     deps = [
         ("django", "django", "Framework web Django"),
         ("python-dotenv", "dotenv", "Gestion des variables d'environnement"),
-        ("django-cache-memoize", "cache_memoize", "Utilitaires de cache Django"),
+        ("Pillow", "PIL", "Conversion d'images"),
     ]
     
     for module, import_name, desc in deps:
@@ -66,7 +66,6 @@ def main():
     # Commandes externes
     print("\n🔧 Commandes externes requises:")
     commands = [
-        ("convert", "ImageMagick (conversion d'images)"),
         ("python3", "Interpréteur Python 3"),
     ]
     
@@ -92,8 +91,6 @@ def main():
     else:
         print("⚠️  Certaines dépendances obligatoires sont manquantes.")
         print("📦 Installez-les avec: pip install -r requirements.txt")
-        if "convert" in [cmd for cmd, _ in commands]:
-            print("🖼️  ImageMagick: sudo apt install imagemagick")
     
     return 0 if all_ok else 1
 

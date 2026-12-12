@@ -26,7 +26,7 @@ Rocky Converter Web est une application qui permet aux utilisateurs de :
 
 ## 🛠️ Technologies
 
-- **Backend** : Django 5.0, Python 3.12
+- **Backend** : Django 5.2 LTS, Python 3.12
 - **Base de données** : SQLite (PostgreSQL/MySQL supportées)
 - **Conversion d'images** : Pillow (Python Imaging Library)
 - **Frontend** : HTML/CSS/JavaScript
