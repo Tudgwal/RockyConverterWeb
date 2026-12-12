@@ -37,7 +37,7 @@ Au démarrage, `run_jobs` passe en `error` tout album resté en `converting`. Le
 
 ### Dossier par id
 
-Les nouveaux albums sont stockés dans `MEDIA_ROOT/albums/<id>/`. Le champ `storage_dir` garde ce chemin. Les albums existants gardent `old_path`. Le nom d'album devient un libellé libre.
+Les nouveaux albums sont stockés dans `MEDIA_ROOT/albums/<id>/`. Le champ existant `old_path` garde ce chemin : pas de nouveau champ, et les albums existants gardent leur `old_path` actuel. Le nom d'album devient un libellé libre.
 
 Toute opération disque passe par une fonction `safe_album_path(path)` qui résout le chemin et vérifie qu'il est sous `MEDIA_ROOT/albums/`. Sinon elle lève une erreur.
 
@@ -62,7 +62,7 @@ Le ZIP est écrit dans un fichier temporaire avec `ZIP_STORED` : les JPEG sont d
 
 ## Migration Plan
 
-1. Migration : ajouter `owner` et `storage_dir` (nullable), ajouter le statut `queued`.
+1. Migration : ajouter `owner` (nullable), ajouter le statut `queued`.
 2. Déployer le code et le service `rockyconverter-worker`.
 3. Rollback : arrêter le worker, redéployer l'ancienne version. Les colonnes ajoutées sont ignorées par l'ancien code. Les albums en `queued` sont à remettre en `pending` manuellement.
 

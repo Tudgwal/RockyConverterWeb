@@ -7,10 +7,10 @@
 
 ## 2. Stockage et chemins
 
-- [ ] 2.1 Ajouter `Album.storage_dir`, `Album.owner` et le statut `queued` + migration. Vérif : `makemigrations --check` propre, `migrate` OK sur une copie de la base.
-- [ ] 2.2 Écrire `safe_album_path()` et l'utiliser pour toute écriture/suppression. Vérif : test album `..` ne supprime rien hors `albums/`.
-- [ ] 2.3 Stocker les nouveaux albums dans `albums/<id>/`. Vérif : test deux albums homonymes.
-- [ ] 2.4 Extraction TAR avec `filter='data'`, ZIP avec contrôle de chemin. Vérif : tests archives malveillantes (`../`, chemin absolu, symlink).
+- [x] 2.1 Ajouter `Album.owner` et le statut `queued` + migration (`old_path` sert de dossier, pas de nouveau champ). Vérif : `makemigrations --check` propre ; `migrate` sur une copie de la base de prod reste à faire au déploiement.
+- [x] 2.2 Écrire `safe_album_path()` et l'utiliser pour toute écriture/suppression. Vérif : test album `..` ne supprime rien hors `albums/`.
+- [x] 2.3 Stocker les nouveaux albums dans `albums/<id>/`. Vérif : test deux albums homonymes.
+- [x] 2.4 Extraction TAR avec `filter='data'`, ZIP avec contrôle de chemin. Vérif : tests archives malveillantes (`../`, chemin absolu, symlink).
 
 ## 3. Worker de conversion
 

@@ -7,7 +7,6 @@ from django.utils import timezone
 from functools import wraps
 import os
 import zipfile
-import tarfile
 import shutil
 import glob
 import tempfile
@@ -22,85 +21,16 @@ import threading
 
 from ..models import Album, UserProfile
 from ..forms import AlbumUploadForm
+from ..storage import (
+    UnsafePathError,
+    album_storage_dir,
+    remove_album_dir,
+    safe_album_path,
+    save_uploaded_files,
+)
 
 # Configuration du logging
 logger = logging.getLogger(__name__)
-
-def is_image_file(filename):
-    """Vérifie si le fichier est une image supportée"""
-    image_extensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp']
-    return any(filename.lower().endswith(ext) for ext in image_extensions)
-
-def extract_archive(archive_file, extract_path):
-    """Extrait les fichiers d'une archive et retourne la liste des fichiers extraits"""
-    extracted_files = []
-    
-    try:
-        # Sauvegarder temporairement le fichier uploadé
-        temp_archive_path = os.path.join(extract_path, 'temp_archive')
-        with open(temp_archive_path, 'wb+') as destination:
-            for chunk in archive_file.chunks():
-                destination.write(chunk)
-        
-        # Tenter d'extraire selon le type de fichier
-        if archive_file.name.lower().endswith(('.zip',)):
-            with zipfile.ZipFile(temp_archive_path, 'r') as zip_ref:
-                for member in zip_ref.namelist():
-                    if not member.endswith('/') and is_image_file(member):
-                        zip_ref.extract(member, extract_path)
-                        extracted_files.append(os.path.join(extract_path, member))
-        
-        elif archive_file.name.lower().endswith(('.tar', '.tar.gz', '.tgz', '.tar.bz2')):
-            with tarfile.open(temp_archive_path, 'r:*') as tar_ref:
-                for member in tar_ref.getmembers():
-                    if member.isfile() and is_image_file(member.name):
-                        tar_ref.extract(member, extract_path)
-                        extracted_files.append(os.path.join(extract_path, member.name))
-    
-    except Exception as e:
-        raise Exception(f"Erreur lors de l'extraction de l'archive: {str(e)}")
-    
-    return extracted_files
-
-def save_uploaded_files(album_name, photos=None, compressed_file=None):
-    """Sauvegarde les fichiers uploadés et retourne le nombre de fichiers traités"""
-    # Créer le dossier de destination
-    album_dir = os.path.join(settings.MEDIA_ROOT, 'albums', album_name)
-    os.makedirs(album_dir, exist_ok=True)
-    
-    file_count = 0
-    
-    # Traiter les photos individuelles
-    if photos:
-        for photo in photos:
-            if is_image_file(photo.name):
-                file_path = os.path.join(album_dir, photo.name)
-                with open(file_path, 'wb+') as destination:
-                    for chunk in photo.chunks():
-                        destination.write(chunk)
-                file_count += 1
-    
-    # Traiter le fichier compressé
-    if compressed_file:
-        temp_extract_path = os.path.join(album_dir, 'temp_extract')
-        os.makedirs(temp_extract_path, exist_ok=True)
-        
-        try:
-            extracted_files = extract_archive(compressed_file, temp_extract_path)
-            
-            # Déplacer les fichiers extraits vers le dossier principal
-            for extracted_file in extracted_files:
-                filename = os.path.basename(extracted_file)
-                destination_path = os.path.join(album_dir, filename)
-                shutil.move(extracted_file, destination_path)
-                file_count += 1
-            
-        finally:
-            # Nettoyer le dossier temporaire
-            if os.path.exists(temp_extract_path):
-                shutil.rmtree(temp_extract_path)
-    
-    return file_count
 
 def resize_images_with_pillow(input_dir, output_dir, album=None):
     """
@@ -244,27 +174,31 @@ def add(request):
         if form.is_valid():
             try:
                 album_name = form.cleaned_data['name']
-                # Nettoyer le nom de l'album : remplacer les caractères problématiques
-                album_name = album_name.replace('/', '-').replace('\\', '-')
                 photos = request.FILES.getlist('photos')
                 compressed_file = form.cleaned_data.get('compressed_file')
-                
-                # Sauvegarder les fichiers et compter
-                file_count = save_uploaded_files(album_name, photos, compressed_file)
-                
+
+                # Le dossier dérive de l'id : créer l'album avant d'écrire les fichiers
+                album = Album.objects.create(name=album_name, owner=request.user)
+                album.old_path = album_storage_dir(album.id)
+                album.save(update_fields=['old_path'])
+
+                try:
+                    file_count = save_uploaded_files(album.old_path, photos, compressed_file)
+                except Exception:
+                    remove_album_dir(album.old_path)
+                    album.delete()
+                    raise
+
                 if file_count > 0:
-                    # Créer l'album dans la base de données
-                    album = Album.objects.create(
-                        name=album_name,
-                        old_path=os.path.join(settings.MEDIA_ROOT, 'albums', album_name),
-                        file_count=file_count
-                    )
-                    
+                    album.file_count = file_count
+                    album.save(update_fields=['file_count'])
                     messages.success(request, f'Album "{album_name}" créé avec succès ! {file_count} fichier(s) uploadé(s).')
                     return redirect('index')
-                else:
-                    messages.error(request, 'Aucun fichier valide n\'a été uploadé.')
-                    
+
+                remove_album_dir(album.old_path)
+                album.delete()
+                messages.error(request, 'Aucun fichier valide n\'a été uploadé.')
+
             except Exception as e:
                 messages.error(request, f'Erreur lors de l\'upload: {str(e)}')
         else:
@@ -283,11 +217,9 @@ def delete(request):
             album_id = request.POST.get('album_id')
             album = Album.objects.get(id=album_id)
             
-            # Supprimer le dossier physique
-            album_path = album.old_path
-            if os.path.exists(album_path):
-                shutil.rmtree(album_path)
-            
+            # Supprimer le dossier physique (refusé si hors de MEDIA_ROOT/albums/)
+            remove_album_dir(album.old_path)
+
             # Supprimer l'enregistrement de la base de données
             album_name = album.name
             album.delete()
@@ -305,8 +237,8 @@ def delete(request):
 def download(request, album_id):
     try:
         album = Album.objects.get(id=album_id)
-        album_path = album.old_path
-        
+        album_path = safe_album_path(album.old_path)
+
         if not os.path.exists(album_path):
             messages.error(request, 'Le dossier de l\'album n\'existe pas.')
             return redirect('index')
@@ -359,8 +291,8 @@ def convert(request):
             album_id = request.POST.get('album_id')
             album = Album.objects.get(id=album_id)
             
-            # Vérifier que le dossier source existe
-            source_dir = album.old_path
+            # Vérifier que le dossier source existe (et reste sous MEDIA_ROOT/albums/)
+            source_dir = safe_album_path(album.old_path)
             if not os.path.exists(source_dir):
                 album.conversion_status = 'error'
                 album.save()
