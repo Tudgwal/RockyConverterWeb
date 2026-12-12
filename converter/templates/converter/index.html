@@ -191,9 +191,10 @@
             transition: width .6s ease;
         }
 
-        /* Export Drive */
-        .drive-export { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-        .drive-error { color: var(--red); font-size: .85rem; }
+        /* Export Drive : état dans la colonne Statut, bouton dans Actions */
+        .drive-status { margin-top: 8px; font-size: .9rem; }
+        .drive-done { color: var(--drive); font-weight: 600; }
+        .progress-drive { background: var(--drive); }
         .drive-hint { color: var(--muted); font-size: .85rem; }
 
         /* Fenêtre : dossier de l'année */
@@ -282,8 +283,8 @@
 
             td.actions-cell { padding-top: 10px; }
             .actions { width: 100%; }
-            .actions > .btn, .actions > button { flex: 1 1 140px; }
-            .drive-export .btn, .drive-export button { width: 100%; }
+            .actions > .btn, .actions > button, .actions > .inline-form { flex: 1 1 140px; }
+            .actions > .inline-form button { width: 100%; }
             .progress-container { max-width: none; }
         }
     </style>
@@ -303,8 +304,10 @@
                         {% csrf_token %}
                         <button type="submit" class="google-btn">Déconnecter Google</button>
                     </form>
-                {% else %}
+                {% elif google_allowed %}
                     <a href="{% url 'google_connect' %}" class="btn google-btn" id="google-status">Connecter mon compte Google</a>
+                {% else %}
+                    <span class="drive-hint" id="google-status">Export Drive : demandez l'accès à un administrateur</span>
                 {% endif %}
             {% endif %}
             <a href="{% url 'upload' %}" class="btn upload-btn">📤 Nouvel album</a>
@@ -343,6 +346,9 @@
                                 {% if album.conversion_date %}
                                     <small class="conversion-date">{{ album.conversion_date|date:"d/m/Y H:i" }}</small>
                                 {% endif %}
+                                {% if drive_export_enabled and album.session_date %}
+                                    {% include "converter/_drive_status.html" %}
+                                {% endif %}
                             {% elif album.conversion_status == 'queued' or album.conversion_status == 'converting' %}
                                 <div class="status-converting" id="status-label-{{ album.id }}">{% if album.conversion_status == 'queued' %}⏳ Dans la file de conversion{% else %}🔄 En cours de conversion{% endif %}</div>
                                 <div class="progress-container" id="progress-container-{{ album.id }}" style="display: {% if album.conversion_status == 'converting' %}block{% else %}none{% endif %};">
@@ -369,7 +375,7 @@
                             {% elif album.conversion_status == 'completed' %}
                                 <button onclick="downloadAlbum('{{ album.id }}')" class="btn-download">📥 Télécharger</button>
                                 {% if drive_export_enabled and album.session_date %}
-                                    {% include "converter/_drive_export.html" %}
+                                    {% include "converter/_drive_action.html" %}
                                 {% endif %}
                             {% elif album.conversion_status == 'error' %}
                                 <button onclick="convertAlbum('{{ album.id }}')" class="btn-convert">🔄 Réessayer</button>
@@ -484,8 +490,11 @@
                     .then(response => response.json())
                     .then(data => {
                         const label = document.getElementById(`export-label-${albumId}`);
-                        if (data.export_status === 'exporting' && label) {
-                            label.textContent = `☁️ Export Drive ${data.export_progress}%`;
+                        const bar = document.getElementById(`export-bar-${albumId}`);
+                        if (data.export_status === 'exporting' && label && bar) {
+                            label.textContent = '☁️ Export Drive en cours';
+                            bar.style.width = `${data.export_progress}%`;
+                            bar.textContent = `${data.export_progress}%`;
                         } else if (data.export_status === 'completed' || data.export_status === 'error') {
                             clearInterval(timer);
                             window.location.reload();

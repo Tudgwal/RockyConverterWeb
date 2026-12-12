@@ -13,7 +13,7 @@ from django.utils.encoding import smart_str
 import logging
 
 from ..drive_export import drive_export_enabled
-from ..google_account import google_link_enabled
+from ..google_account import google_allowed, google_link_enabled
 from ..models import Album, DriveFolder, GoogleAccount, UserProfile
 from ..forms import AlbumUploadForm
 from ..storage import (
@@ -61,11 +61,13 @@ def _wants_json(request):
 def index(request):
     latest_album_list = albums_for(request.user).order_by("-date")
     template = loader.get_template("converter/index.html")
+    allowed = google_allowed(request.user)
     context = {
         "latest_album_list": latest_album_list,
         "google_link_enabled": google_link_enabled(),
+        "google_allowed": allowed,
         "google_account": GoogleAccount.objects.filter(user=request.user).first(),
-        "drive_export_enabled": drive_export_enabled(),
+        "drive_export_enabled": drive_export_enabled() and allowed,
         # Années dont le dossier Drive est connu : pas de question à l'export
         "known_years": set(DriveFolder.objects.filter(path__regex=r'^[0-9]{4}$').values_list('path', flat=True)),
     }

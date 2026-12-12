@@ -52,8 +52,12 @@ class FakeDrive:
     def _check_parent(self, parent_id):
         if parent_id in self.forbidden:
             raise http_error(403, "forbidden")
-        if parent_id in self.missing or parent_id not in self.folders:
-            raise http_error(404)
+        # Un dossier supprimé emporte ses sous-dossiers
+        folder_id = parent_id
+        while folder_id is not None:
+            if folder_id in self.missing or folder_id not in self.folders:
+                raise http_error(404)
+            folder_id = self.folders[folder_id][1]
 
     def create_folder(self, name, parent_id):
         self._check_parent(parent_id)
@@ -71,12 +75,17 @@ class FakeDrive:
     def children(self, parent_id):
         return [name for name, parent in self.folders.values() if parent == parent_id]
 
+    def child(self, parent_id, name):
+        matches = [fid for fid, (n, parent) in self.folders.items() if parent == parent_id and n == name]
+        assert len(matches) == 1, (name, matches)
+        return matches[0]
+
 
 @override_settings(**SETTINGS)
 class DriveExportTestCase(MediaTestCase):
     def setUp(self):
         super().setUp()
-        self.user = self.create_user()
+        self.user = self.create_user(google_allowed=True)
         self.login(self.user)
         self.link(self.user)
         self.drive = FakeDrive()
@@ -122,8 +131,60 @@ class WorkerExportTests(DriveExportTestCase):
         self.assertEqual(album.export_progress, 100)
         session = DriveFolder.objects.get(path="2026/2026-02-14")
         self.assertEqual(self.drive.folders[session.drive_id], ("2026-02-14", year_id))
-        self.assertEqual(sorted(self.drive.files), [("p0.jpg", session.drive_id), ("p1.jpg", session.drive_id)])
+        photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        self.assertEqual(sorted(self.drive.files), [("p0.jpg", photos), ("p1.jpg", photos)])
         self.assertEqual(album.export_folder_url, f"https://drive.google.com/drive/folders/{session.drive_id}")
+
+    def test_session_tree(self):
+        self.known_year()
+        self.export(self.converted_album())
+
+        session_id = DriveFolder.objects.get(path="2026/2026-02-14").drive_id
+        self.assertEqual(sorted(self.drive.children(session_id)), ["Exclues", "Selection", "Toutes les photos"])
+        selection = self.drive.child(session_id, "Selection")
+        self.assertEqual(sorted(self.drive.children(selection)), ["Facebook", "Insta"])
+        self.assertEqual(DriveFolder.objects.get(path="2026/2026-02-14/Selection/Insta").drive_id,
+                         self.drive.child(selection, "Insta"))
+
+    def test_session_folder_without_tree_gets_it(self):
+        year_id = self.known_year()
+        session_id = self.drive.create_folder("2026-02-14", year_id)
+        DriveFolder.objects.create(path="2026/2026-02-14", drive_id=session_id)
+
+        album = self.export(self.converted_album())
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(self.drive.children(year_id), ["2026-02-14"])
+        photos = self.drive.child(session_id, "Toutes les photos")
+        self.assertEqual({parent for _name, parent in self.drive.files}, {photos})
+
+    def test_photos_folder_deleted_by_hand_is_recreated_in_same_session(self):
+        self.known_year()
+        self.export(self.converted_album())
+        session_id = DriveFolder.objects.get(path="2026/2026-02-14").drive_id
+        old_photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        self.drive.missing.add(old_photos)
+
+        album = self.export(self.converted_album())
+
+        self.assertEqual(album.export_status, "completed", album.export_error)
+        self.assertEqual(DriveFolder.objects.get(path="2026/2026-02-14").drive_id, session_id)
+        new_photos = DriveFolder.objects.get(path="2026/2026-02-14/Toutes les photos").drive_id
+        self.assertNotEqual(new_photos, old_photos)
+        self.assertEqual(self.drive.folders[new_photos], ("Toutes les photos", session_id))
+        self.assertEqual(self.drive.children(session_id).count("Selection"), 1)
+
+    def test_export_refused_when_permission_removed(self):
+        self.known_year()
+        album = self.converted_album()
+        self.queue_export(album)
+        self.user.userprofile.google_allowed = False
+        self.user.userprofile.save()
+        run_pending_jobs()
+        album.refresh_from_db()
+        self.assertEqual(album.export_status, "error")
+        self.assertEqual(album.export_error, drive_export.NOT_ALLOWED_MESSAGE)
+        self.assertEqual(self.drive.files, [])
 
     def test_unknown_year_is_created_when_user_chose_create(self):
         album = self.export(self.converted_album(), create_year=True)
@@ -142,7 +203,7 @@ class WorkerExportTests(DriveExportTestCase):
     def test_second_member_reuses_same_session_folder(self):
         self.known_year()
         first = self.export(self.converted_album())
-        bob = self.create_user("bob")
+        bob = self.create_user("bob", google_allowed=True)
         self.link(bob)
         self.login(bob)
         second = self.export(self.converted_album())
@@ -302,9 +363,28 @@ class ExportViewTests(DriveExportTestCase):
     def test_other_users_album_is_404(self):
         self.known_year()
         album = self.converted_album()
-        self.login(self.create_user("bob"))
+        self.login(self.create_user("bob", google_allowed=True))
         response = self.client.post(reverse("google_export"), {"album_id": album.id})
         self.assertEqual(response.status_code, 404)
+
+    def test_export_view_requires_permission(self):
+        self.known_year()
+        album = self.converted_album()
+        self.user.userprofile.google_allowed = False
+        self.user.userprofile.save()
+        self.assertNotContains(self.client.get(reverse("index")), "Exporter vers Drive")
+        response = self.client.post(reverse("google_export"), {"album_id": album.id})
+        self.assertEqual(response.status_code, 403)
+        album.refresh_from_db()
+        self.assertEqual(album.export_status, "none")
+
+    def test_export_progress_is_in_status_column(self):
+        self.known_year()
+        album = self.converted_album()
+        Album.objects.filter(id=album.id).update(export_status="exporting", export_progress=40)
+        response = self.client.get(reverse("index"))
+        self.assertContains(response, f'id="export-bar-{album.id}"')
+        self.assertNotContains(response, "Exporter vers Drive")
 
     def test_index_asks_year_only_when_unknown(self):
         self.converted_album()

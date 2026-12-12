@@ -55,9 +55,10 @@ class MediaTestCase(TestCase):
         settings_override.enable()
         self.addCleanup(settings_override.disable)
 
-    def create_user(self, username="alice", approved=True, **extra):
+    def create_user(self, username="alice", approved=True, google_allowed=False, **extra):
         user = User.objects.create_user(username=username, password="pw-test-123", **extra)
         user.userprofile.approved = approved
+        user.userprofile.google_allowed = google_allowed
         user.userprofile.save()
         return user
 

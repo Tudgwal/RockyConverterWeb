@@ -67,3 +67,9 @@ def email_from_id_token(id_token):
         return ''
     claims = jwt.decode(id_token, verify=False)
     return claims.get('email', '')
+
+
+def google_allowed(user):
+    """Vrai si un administrateur a autorisé cet utilisateur à lier Google et exporter vers Drive."""
+    from .models import UserProfile
+    return UserProfile.objects.filter(user=user, approved=True, google_allowed=True).exists()
